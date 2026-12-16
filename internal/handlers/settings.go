@@ -17,13 +17,13 @@ func handleStats(w http.ResponseWriter, r *http.Request) {
 
 	clusters, err := database.GetClusters()
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		respondWithInternalError(w, "stats get clusters failed", err)
 		return
 	}
 
 	vms, err := database.GetVMs(models.VMFilter{})
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		respondWithInternalError(w, "stats get VMs failed", err)
 		return
 	}
 
@@ -142,7 +142,7 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		settings, err := database.GetSettings()
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "get settings failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, settings)
@@ -156,7 +156,7 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 
 		for k, v := range req {
 			if err := database.SaveSetting(k, v); err != nil {
-				respondWithError(w, http.StatusInternalServerError, err.Error())
+				respondWithInternalError(w, "save setting failed", err)
 				return
 			}
 		}

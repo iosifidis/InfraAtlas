@@ -233,7 +233,7 @@ func handleAuthProfile(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if err := database.UpdateUserProfile(u.ID, req.Username, newPasswordHash); err != nil {
-			respondWithError(w, http.StatusInternalServerError, "Σφάλμα ενημέρωσης προφίλ: "+err.Error())
+			respondWithInternalError(w, "update user profile failed", err)
 			return
 		}
 

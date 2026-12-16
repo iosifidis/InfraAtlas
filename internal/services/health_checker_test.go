@@ -168,3 +168,13 @@ func TestHealthCheckerRunAllConcurrency(t *testing.T) {
 		}
 	}
 }
+
+func TestHealthCheckerRejectsInvalidSchemes(t *testing.T) {
+	hc := NewHealthChecker(nil, time.Minute)
+	if hc.probeHTTP(context.Background(), "ftp://example.com/file") {
+		t.Errorf("expected ftp:// scheme to be rejected")
+	}
+	if hc.probeHTTP(context.Background(), "file:///etc/passwd") {
+		t.Errorf("expected file:// scheme to be rejected")
+	}
+}

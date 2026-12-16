@@ -48,7 +48,7 @@ func handleExportCSV(w http.ResponseWriter, r *http.Request) {
 
 	vms, err := database.GetVMs(parseVMFilter(r))
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		respondWithInternalError(w, "CSV export query failed", err)
 		return
 	}
 
@@ -137,7 +137,7 @@ func handleImportCSV(w http.ResponseWriter, r *http.Request) {
 
 	created, updated, err := database.UpsertVMsTransactional(items)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Failed to save VMs: "+err.Error())
+		respondWithInternalError(w, "CSV import upsert failed", err)
 		return
 	}
 

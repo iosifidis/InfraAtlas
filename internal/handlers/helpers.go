@@ -2,8 +2,15 @@ package handlers
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 )
+
+// respondWithInternalError logs the full internal error via slog and returns a sanitized 500 JSON response.
+func respondWithInternalError(w http.ResponseWriter, context string, err error) {
+	slog.Error(context, "error", err)
+	respondWithError(w, http.StatusInternalServerError, "Internal server error")
+}
 
 // respondWithError returns a standardized JSON error response.
 func respondWithError(w http.ResponseWriter, code int, message string) {

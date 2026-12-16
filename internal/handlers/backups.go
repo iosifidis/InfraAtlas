@@ -27,7 +27,7 @@ func handleListBackups(bm *services.BackupManager) http.HandlerFunc {
 		}
 		backups, err := bm.ListBackups()
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "list backups failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, backups)
@@ -47,7 +47,7 @@ func handleBackupNow(bm *services.BackupManager) http.HandlerFunc {
 		}
 		info, err := bm.CreateBackup()
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "create backup failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusCreated, info)
@@ -116,7 +116,7 @@ func handleBackupDownload(w http.ResponseWriter, r *http.Request) {
 
 	escapedPath := strings.ReplaceAll(tmpPath, "'", "''")
 	if _, err := database.DB.Exec(fmt.Sprintf("VACUUM INTO '%s';", escapedPath)); err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Failed to create database snapshot: "+err.Error())
+		respondWithInternalError(w, "backup snapshot VACUUM INTO failed", err)
 		return
 	}
 
@@ -181,12 +181,12 @@ func handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 
 	if err := copyFile(tmpPath, dbPath); err != nil {
 		_ = database.InitDB(dbPath)
-		respondWithError(w, http.StatusInternalServerError, "Failed to replace database file: "+err.Error())
+		respondWithInternalError(w, "restore copy database file failed", err)
 		return
 	}
 
 	if err := database.InitDB(dbPath); err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Failed to re-open restored database: "+err.Error())
+		respondWithInternalError(w, "restore reopen database failed", err)
 		return
 	}
 

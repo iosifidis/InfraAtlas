@@ -44,7 +44,7 @@ func handleVMSync(w http.ResponseWriter, r *http.Request) {
 			respondWithError(w, http.StatusNotFound, "Matching VM not found")
 			return
 		}
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		respondWithInternalError(w, "VM sync failed", err)
 		return
 	}
 	respondWithJSON(w, http.StatusOK, vm)
@@ -66,7 +66,7 @@ func handleAnsibleInventory(w http.ResponseWriter, r *http.Request) {
 
 	vms, err := database.GetVMs(filter)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		respondWithInternalError(w, "ansible inventory query failed", err)
 		return
 	}
 

@@ -112,7 +112,7 @@ func NewRouter(staticFS embed.FS, port, basePath string, backupMgr *services.Bac
 	})
 	mux.Handle("/", staticHandler)
 
-	return BasePathMiddleware(normBasePath, mux)
+	return SecurityHeadersMiddleware(BasePathMiddleware(normBasePath, mux))
 }
 
 func injectBasePathHTML(htmlContent, basePath string) string {

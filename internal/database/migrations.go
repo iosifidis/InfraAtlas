@@ -208,10 +208,10 @@ func addColumnIfMissing(db *sql.DB, table, col, definition string) error {
 	return nil
 }
 
-func hasColumn(db *sql.DB, table, col string) (bool, error) {
+func getColumnInfo(db *sql.DB, table, col string) (exists bool, colType string, err error) {
 	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s);", table))
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	defer rows.Close()
 
@@ -222,34 +222,21 @@ func hasColumn(db *sql.DB, table, col string) (bool, error) {
 		var dflt sql.NullString
 		var pk int
 		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			return false, err
+			return false, "", err
 		}
 		if strings.EqualFold(name, col) {
-			return true, nil
+			return true, strings.ToUpper(ctype), nil
 		}
 	}
-	return false, rows.Err()
+	return false, "", rows.Err()
+}
+
+func hasColumn(db *sql.DB, table, col string) (bool, error) {
+	exists, _, err := getColumnInfo(db, table, col)
+	return exists, err
 }
 
 func getColumnType(db *sql.DB, table, col string) (string, error) {
-	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s);", table))
-	if err != nil {
-		return "", err
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var cid int
-		var name, ctype string
-		var notnull int
-		var dflt sql.NullString
-		var pk int
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			return "", err
-		}
-		if strings.EqualFold(name, col) {
-			return strings.ToUpper(ctype), nil
-		}
-	}
-	return "", rows.Err()
+	_, colType, err := getColumnInfo(db, table, col)
+	return colType, err
 }

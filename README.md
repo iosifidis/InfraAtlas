@@ -1,81 +1,86 @@
 # InfraAtlas
 
-**InfraAtlas** είναι μια σύγχρονη, ελαφριά και αυτόνομη εφαρμογή (Single Page Application - SPA) για την ολοκληρωμένη καταγραφή, διαχείριση, παρακολούθηση και έλεγχο Υποδομών (Clusters), Εικονικών Μηχανών (Virtual Machines) και Εγγραφών DNS (A & CNAME). 
+**InfraAtlas** είναι μια σύγχρονη, ελαφριά και αυτοτελής εφαρμογή (Single Binary Go + Embedded SPA + SQLite) για την ολοκληρωμένη καταγραφή, διαχείριση, παρακολούθηση και έλεγχο Υποδομών (Clusters), Εικονικών Μηχανών (Virtual Machines), Λογισμικού και Εγγραφών DNS (A & CNAME).
 
-Αναπτύχθηκε σε **Go** για μέγιστη απόδοση και χαμηλή κατανάλωση πόρων, σε συνδυασμό με ένα **Glassmorphic Dark UI** σχεδιασμένο σε Vanilla CSS και JavaScript.
+Αναπτύχθηκε σε **Go** για μέγιστη απόδοση και χαμηλή κατανάλωση πόρων, σε συνδυασμό με ένα **Glassmorphic Dark UI** σχεδιασμένο σε Vanilla CSS και JavaScript ES Modules.
 
 ---
 
 ## 🚀 Χαρακτηριστικά (Features)
 
-### 1. 📊 Επισκόπηση & Dashboard
-- **Δυναμικά Γραφήματα & Μετρητές**: Προβολή συνολικής κατάστασης υποδομής, ενεργών VMs, παρακολουθούμενων συστημάτων (Monitored) και Σημαντικών VMs.
-- **Υπολογισμός Συνολικών Πόρων**: Δυνατότητα ορισμού των συνολικών διαθέσιμων πόρων της υποδομής (CPU, RAM, Disk, IPs) στις *Ρυθμίσεις* για αυτόματο υπολογισμό ποσοστών χρήσης.
-- **VMs που Χρειάζονται Αναβάθμιση**: Ειδικό panel στο Dashboard που εμφανίζει άμεσα τα VMs που εκκρεμεί αναβάθμιση Λειτουργικού (OS) ή Λογισμικού (App), με δυνατότητα άμεσου κλικ για επεξεργασία.
+### 1. 📊 Επισκόπηση, Γραφήματα & Dashboard
+- **Δυναμικοί Μετρητές & Υγεία Υποδομής**: Προβολή συνολικών Clusters, VMs, ενεργών VMs, Monitored, Σημαντικών και ζωντανής κατάστασης **Online / Offline** με κουμπί άμεσου ελέγχου (*Έλεγχος Υγείας Τώρα*).
+- **Γραφήματα Κατανομής**: Οπτικοποίηση κατανομής Λειτουργικών Συστημάτων (OS Donut Chart) και ετοιμότητας υποδομής (Σε Χρήση, Monitored, Ansible, Docker, VPN, Σημαντικά).
+- **Υπολογισμός Συνολικών Πόρων**: Ορισμός διαθέσιμων ορίων (CPU, RAM, Disk, IPs) στις *Ρυθμίσεις* για αυτόματο υπολογισμό ποσοστών χρήσης.
+- **VMs που Χρειάζονται Αναβάθμιση**: Άμεση προβολή VMs με εκκρεμή αναβάθμιση Λειτουργικού (OS) ή Λογισμικού (App).
 
 ### 2. 📦 Διαχείριση Clusters & Πόρων
-- Καταγραφή και παρακολούθηση συμπλεγμάτων (Clusters).
-- Αυτόματος υπολογισμός συνολικών πόρων ανά cluster: **CPU**, **RAM (GB)**, **Storage (GB)**, **Extra Storage (GB)**.
-- Οπτικοποίηση κατανομής VM και κατάστασης χρήσης.
+- Καταγραφή και παρακολούθηση συμπλεγμάτων (Clusters) με αυτόματο υπολογισμό CPU, RAM, Storage και κατανομής VMs.
 
-### 3. 🖥️ Πλήρης Καταγραφή Εικονικών Μηχανών (VMs)
-- Λεπτομερής παρακολούθηση πεδίων:
-  - **Ταυτότητα**: Όνομα, URL (με υποστήριξη πολλαπλών domains), Κατάσταση Χρήσης (`In Use`), Σημαντικότητα (`Is Important`).
-  - **Πόροι**: CPU Cores, RAM (GB), Κύριος Δίσκος (GB), Extra Δίσκος (GB).
-  - **Δίκτυο & Πρόσβαση**: IPv4 Address, IPv6 Address, VPN Access (Ναι/Όχι).
-  - **Κατάσταση & Αναβαθμίσεις**: Backup Status, Monitoring (`Monitored`), Λειτουργικό Σύστημα (`OS & OS Version`), **Αναβάθμιση Λειτουργικού (OS Upgrade)**, **Αναβάθμιση Λογισμικού (App Upgrade)**.
-  - **Διοικητικά**: Υπεύθυνος Επικοινωνίας (Contact Person), Περιγραφή / Σημειώσεις.
-- Φιλτράρισμα & Αναζήτηση σε πραγματικό χρόνο (ανά όνομα, IP, URL, OS, υπεύθυνο).
+### 3. 🖥️ Πλήρης Καταγραφή VMs & Εκδόσεων Λογισμικού
+- Λεπτομερής παρακολούθηση πεδίων: Όνομα, URL, `In Use`, `Is Important`, `Is Internal`, CPU, RAM, Disk, Extra Disk, IPv4, IPv6, VPN, Backup, Monitoring, OS & OS Version, `OS Upgrade`, `App Upgrade`, `Health Check Port (TCP)`, Υπεύθυνος Επικοινωνίας και Περιγραφή.
+- **Εκδόσεις Λογισμικού (Software Stack)**: Καταγραφή εγκατεστημένων εφαρμογών και εκδόσεων ανά VM (π.χ. `nginx`, `php`, `wordpress`, `matrix`, `postgresql`) με quick-add tags και αναζήτηση σε πραγματικό χρόνο.
+- **Προαιρετική Ενσωμάτωση Ansible**: Υποστήριξη Bearer API Token, Dynamic Inventory (`GET /api/ansible/inventory`), `POST /api/vms/sync` και έτοιμο playbook (`ansible/sync-infraatlas.yml`), διατηρώντας παράλληλα 100% αυτόνομη λειτουργία.
 
-### 4. 📄 Μαζική Εισαγωγή VMs από CSV (Bulk Import)
-- Εισαγωγή αρχείων CSV (π.χ. `ΕΕΛΛΑΚ-systems.ods.csv`) με αυτόματη αναγνώριση ενοτήτων/headers για ανάθεση σε Clusters.
-- **Smart Parsing & Upsert**: Δημιουργεί αυτόματα νέα Clusters αν δεν υπάρχουν και ενημερώνει/εισάγει VMs χωρίς διπλότυπες εγγραφές.
+### 4. 🩺 Active Health Checks (VMs & DNS) & `/health`
+- **Background Worker**: Περιοδικός ταυτόχρονος έλεγχος ενεργών VMs (`TCP` σε custom `health_port`, `HTTP/HTTPS` probe ή fallback ports `443/80/22`) και επαλήθευση επίλυσης DNS (`A` & `CNAME`), με αποθήκευση `health_status`, `latency_ms` και `last_check_at`.
+- **Public `/health` Endpoint**: Επιστρέφει `{"status":"ok","db":"online","version":"2.0.0"}` για παρακολούθηση από Uptime Kuma / Docker `HEALTHCHECK`.
 
-### 5. 🌐 Διαχείριση Εγγραφών DNS (A & CNAME)
-- Πλήρης καταγραφή εγγραφών DNS (Domain, Τύπος εγγραφής A/CNAME, Τιμή/IP).
-- **Zone File Import**: Αυτόματη αναγνώριση και εισαγωγή εγγραφών απευθείας από BIND zonefiles.
-- Ταξινόμηση στηλών (Sorting) κατά αύξουσα/φθίνουσα σειρά με ένα κλικ.
+### 5. 📄 Canonical Round-Trip CSV Export & Smart Import
+- **Εξαγωγή CSV (`GET /api/csv/export`)**: Εξαγωγή με UTF-8 BOM (συμβατή με Excel/LibreOffice Calc) και ενιαίο canonical schema 22 στηλών (συμπεριλαμβανομένου του `cluster`).
+- **Έξυπνη Εισαγωγή CSV (`POST /api/csv/import`)**: Αυτόματη αναγνώριση delimiter (`,` ή `;`), αφαίρεση BOM, transactional upsert (δημιουργία νέων clusters/VMs και idempotent ενημέρωση υπαρχόντων) με πλήρη συμβατότητα και με legacy αρχεία (`ΕΕΛΛΑΚ-systems.ods.csv`).
 
-### 6. 🔍 Αναφορές & Έλεγχος Υποδομής (Reports & Auditing)
-- **DNS χωρίς VM (Προς Διαγραφή)**: Ακριβής αλγόριθμος ταύτισης IPs & Domains που εντοπίζει ορφανές εγγραφές DNS (A & CNAME) που δεν αντιστοιχούν σε κανένα ενεργό VM, επιτρέποντας την άμεση διαγραφή τους.
-- **VMs χωρίς DNS (Προς Διαγραφή)**: Εντοπισμός εικονικών μηχανών που δεν διαθέτουν αντιστοιχισμένη εγγραφή DNS.
-- **Εξαγωγή & Εκτύπωση**: Εξαγωγή αναφορών σε αρχείο **CSV (Excel)** και λειτουργία εκτύπωσης / Print-friendly view.
+### 6. 💾 Αυτοματοποιημένα SQLite Backups & Restore
+- **Scheduled `VACUUM INTO` Backups**: Αυτόματα, ασφαλή snapshots εν ώρα λειτουργίας στον φάκελο `/app/data/backups` με ρυθμιζόμενο διάστημα (`BACKUP_INTERVAL_HOURS`) και retention policy (`BACKUP_RETENTION_COUNT`).
+- **UI Διαχείριση**: Χειροκίνητο trigger (*Δημιουργία Backup Τώρα*), λίστα διαθέσιμων backups, ασφαλής λήψη `.db` και επαναφορά (*Restore*) από το UI.
 
-### 7. 🔐 Ασφάλεια & Διαχείριση Προφίλ / Ρυθμίσεων
-- Αρχικό setup λογαριασμού διαχειριστή κατά την πρώτη εκκίνηση.
-- Ασφαλής αυθεντικοποίηση με HTTP-only Session Cookies και **bcrypt password hashing**.
-- Διαχείριση προφίλ (αλλαγή Username/Password) και περιοχή συνολικών **Ρυθμίσεων Υποδομής**.
+### 7. 🌐 Διαχείριση Εγγραφών DNS & Αναφορές
+- Καταγραφή `A` & `CNAME` εγγραφών, εισαγωγή από BIND zonefiles, ταξινόμηση στηλών και auditing reports (*DNS χωρίς VM*, *VMs χωρίς DNS*, Ansible, Docker, Unmonitored).
+
+### 8. 🔐 Ασφάλεια & Dual-Mode Hosting (`BASE_PATH`)
+- Αρχικό setup διαχειριστή, αυθεντικοποίηση με `bcrypt`, `HttpOnly` session cookies (με δυναμικό `Path` βάσει `BASE_PATH`), IP rate limiting, HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) και υποστήριξη τόσο root subdomain όσο και subpath (`/infraatlas`) hosting.
 
 ---
 
 ## 🛠️ Τεχνολογικό Στοίβαγμα (Tech Stack)
 
-- **Backend**: Go (Golang 1.25+)
-  - `net/http` standard library.
-  - Embedded static asset file server (`embed`).
-  - `modernc.org/sqlite` (Pure Go CGO-free SQLite driver).
-- **Frontend**: Single Page Application (SPA)
-  - Vanilla HTML5 / Vanilla CSS3 (Glassmorphism dark design system, CSS Variables, Responsive layout).
-  - Vanilla JavaScript (Async Fetch API, dynamic components).
-  - Google Fonts (`Inter`, `JetBrains Mono`) & Lucide Icons.
-- **Containerization**: Docker & Docker Compose (Multi-stage build).
+- **Backend**: Go 1.25+ (`net/http`, `embed.FS`, `log/slog`, `modernc.org/sqlite` pure-Go SQLite σε WAL mode).
+- **Frontend**: Vanilla HTML5 / CSS3 (Glassmorphism dark UI) / Native ES Modules (`static/js/`).
+- **Containerization**: Multi-stage Docker (`golang:1.25-alpine` -> `alpine:3.21`) με `su-exec` (`PUID`/`PGID`), `HEALTHCHECK` και graceful shutdown (`SIGTERM`/`SIGINT`).
 
 ---
 
-## 🐳 Γρήγορη Εκκίνηση με Docker (Quick Start)
+## ⚙️ Μεταβλητές Περιβάλλοντος (`.env.example`)
 
-### 1. Κλωνοποίηση του Αποθετηρίου
+Αντιγράψτε το [.env.example](.env.example) σε `.env` και προσαρμόστε τις τιμές:
+
+| Μεταβλητή | Προεπιλογή | Περιγραφή |
+| :--- | :--- | :--- |
+| `PORT` | `8080` | Θύρα ακρόασης του HTTP server |
+| `BASE_PATH` | `""` | Προαιρετικό subpath prefix (π.χ. `/infraatlas`). Κενό για root/subdomain |
+| `DB_PATH` | `./data/dashboard.db` (Docker: `/app/data/dashboard.db`) | Διαδρομή αρχείου βάσης SQLite |
+| `BACKUP_DIR` | `./data/backups` (Docker: `/app/data/backups`) | Φάκελος αποθήκευσης αυτόματων backups |
+| `BACKUP_INTERVAL_HOURS` | `24` | Συχνότητα αυτόματου backup (σε ώρες) |
+| `BACKUP_RETENTION_COUNT` | `7` | Πλήθος νεότερων backups που διατηρούνται |
+| `HEALTH_CHECK_INTERVAL_MINUTES` | `5` | Συχνότητα ενεργού ελέγχου υγείας VMs & DNS (σε λεπτά) |
+| `PUID` / `PGID` | `1000` / `1000` | UID/GID στο container για ownership του `/app/data` |
+
+---
+
+## 🐳 Γρήγορη Εκκίνηση & Φορητότητα με Docker
+
+### 1. Κλωνοποίηση & Εκκίνηση
 ```bash
 git clone https://github.com/iosifidis/InfraAtlas.git
 cd InfraAtlas
-```
-
-### 2. Εκκίνηση με Docker Compose
-```bash
+cp .env.example .env
+docker network create web   # μόνο την πρώτη φορά αν δεν υπάρχει ήδη
 docker compose up --build -d
 ```
 
 Η εφαρμογή θα είναι διαθέσιμη στη διεύθυνση: **`http://localhost:8080`**
+
+> **Φορητότητα σε νέο VM:** Το `entrypoint.sh` ρυθμίζει αυτόματα τα δικαιώματα του `./data` (`/app/data`) με βάση τα `PUID`/`PGID` κατά την εκκίνηση, ενώ το `stop_grace_period: 15s` επιτρέπει καθαρό `PRAGMA wal_checkpoint(TRUNCATE)` κατά τη διακοπή, αποτρέποντας σφάλματα `SQLITE_READONLY` κατά τη μεταφορά.
 
 ### Reverse Proxy με Caddy (Subdomain & Subpath)
 
@@ -86,7 +91,7 @@ docker compose up --build -d
    }
    ```
 
-2. **Subpath (`example.com/infraatlas/`)** (με `BASE_PATH=/infraatlas` στο container):
+2. **Subpath (`example.com/infraatlas/`)** (με `BASE_PATH=/infraatlas` στο `.env`):
    ```caddyfile
    example.com {
        handle /infraatlas* {
@@ -101,45 +106,27 @@ docker compose up --build -d
 
 ```text
 InfraAtlas/
-├── main.go                     # Σημείο εισόδου & static embed
-├── app/
-│   ├── app.go                  # Δρομολόγηση HTTP routes & server setup
-│   ├── db.go                   # Σχήμα SQLite, migrations & CRUD
-│   ├── auth_handlers.go        # Αυθεντικοποίηση, sessions, rate limiter & middleware
-│   ├── cluster_handlers.go     # CRUD για Clusters
-│   ├── vm_handlers.go          # CRUD για VMs, CSV import/export
-│   ├── dns_handlers.go         # CRUD για DNS & BIND zonefile parser
-│   ├── stats_handlers.go       # Στατιστικά & ρυθμίσεις
-│   ├── helpers.go              # Βοηθητικές συναρτήσεις JSON/σφαλμάτων
-│   └── handlers_test.go        # Unit & integration tests
-├── Dockerfile                  # Multi-stage Docker build file
-├── docker-compose.yml          # Docker Compose configuration με bind volume & project name
-├── go.mod / go.sum             # Εξαρτήσεις Go modules
-├── static/                     # Frontend Assets
-│   ├── index.html              # SPA Main Interface
-│   ├── style.css               # Custom Glassmorphic Dark Design System
-│   └── js/                     # Native ES Modules (main.js, api.js, state.js, utils.js, modals.js, views/)
-└── data/                       # SQLite Database Volume (/app/data/dashboard.db)
+├── cmd/infraatlas/
+│   └── main.go                 # Entrypoint, config loading, workers & graceful shutdown
+├── internal/
+│   ├── config/                 # Φόρτωση & κανονικοποίηση env vars (config.go)
+│   ├── database/               # Σύνδεση SQLite (WAL/FK), CRUD & versioned migrations
+│   ├── models/                 # Domain structs & DTOs
+│   ├── handlers/               # HTTP routers, auth, middleware, CRUD, CSV I/O, backups, health
+│   └── services/               # BackupManager (VACUUM INTO) & HealthChecker workers
+├── static/                     # Embedded Frontend SPA (HTML, CSS, Native ES Modules)
+├── ansible/                    # Προαιρετικό playbook (sync-infraatlas.yml)
+├── docs/                       # Τεχνικές προδιαγραφές (SPEC.md, ARCHITECTURE.md)
+├── embed.go                    # //go:embed static
+├── entrypoint.sh               # PUID/PGID ownership & su-exec privilege drop
+├── Dockerfile                  # Multi-stage Docker build + HEALTHCHECK
+├── docker-compose.yml          # Portable Docker Compose configuration
+└── .env.example                # Πρότυπο ρυθμίσεων περιβάλλοντος
 ```
-
----
-
-## 💾 Αποθήκευση Δεδομένων (Data Persistence)
-
-Η βάση δεδομένων SQLite αποθηκεύεται στον κατάλογο `./data/dashboard.db` του host μηχανήματος μέσω Docker Bind Volume.
-Αυτό διασφαλίζει ότι όλα τα δεδομένα παραμένουν ανέπαφα ακόμα και κατά την επανεκκίνηση ή αναβάθμιση του container.
-
----
-
-## 📸 Screenshots
-
-![Νέο VM](new_vm_form.png)
-
-![Προβολή Αναφορών](reports_view.png)
 
 ---
 
 ## 📜 Άδεια Χρήσης (License)
 
-Το **InfraAtlas** είναι ελεύθερο λογισμικό και διατίθεται υπό την άδεια **GNU Affero General Public License v3.0 (AGPL-3.0)**. 
+Το **InfraAtlas** είναι ελεύθερο λογισμικό και διατίθεται υπό την άδεια **GNU Affero General Public License v3.0 (AGPL-3.0)**.
 Δείτε το αρχείο [LICENSE](LICENSE) για περισσότερες λεπτομέρειες.

@@ -2,12 +2,15 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"infraatlas"
 	"infraatlas/internal/database"
 	"infraatlas/internal/models"
 	"infraatlas/internal/services"
@@ -99,5 +102,32 @@ func TestVMHealthCheckAndCheckAllHandlers(t *testing.T) {
 	}
 	if sweepResp["checked_vms"] != float64(1) {
 		t.Errorf("expected checked_vms=1, got %v", sweepResp["checked_vms"])
+	}
+}
+
+func TestSecurityHeadersAndErrorSanitization(t *testing.T) {
+	setupTestDB(t)
+
+	router := NewRouter(infraatlas.StaticFS, "8080", "", nil, nil)
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/health", nil))
+
+	if got := rr.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q; want %q", got, "nosniff")
+	}
+	if got := rr.Header().Get("X-Frame-Options"); got != "SAMEORIGIN" {
+		t.Errorf("X-Frame-Options = %q; want %q", got, "SAMEORIGIN")
+	}
+	if got := rr.Header().Get("Referrer-Policy"); got != "strict-origin-when-cross-origin" {
+		t.Errorf("Referrer-Policy = %q; want %q", got, "strict-origin-when-cross-origin")
+	}
+
+	rrErr := httptest.NewRecorder()
+	respondWithInternalError(rrErr, "test failure", errors.New("SQLITE_BUSY: secret internal path /var/lib/secret.db"))
+	if rrErr.Code != http.StatusInternalServerError {
+		t.Errorf("expected 500 status, got %d", rrErr.Code)
+	}
+	if strings.Contains(rrErr.Body.String(), "SQLITE_BUSY") || strings.Contains(rrErr.Body.String(), "secret.db") {
+		t.Errorf("internal error details leaked to HTTP client: %s", rrErr.Body.String())
 	}
 }

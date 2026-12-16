@@ -46,7 +46,7 @@ func handleVMs(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		vms, err := database.GetVMs(parseVMFilter(r))
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "list VMs failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, vms)
@@ -63,7 +63,7 @@ func handleVMs(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := database.CreateVM(&v); err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "create VM failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusCreated, v)
@@ -108,7 +108,7 @@ func handleVMDetail(w http.ResponseWriter, r *http.Request) {
 				respondWithError(w, http.StatusNotFound, "VM not found")
 				return
 			}
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "update VM failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, v)
@@ -136,7 +136,7 @@ func handleVMDetail(w http.ResponseWriter, r *http.Request) {
 			appUpgrade = *patch.AppUpgrade
 		}
 		if err := database.PatchVMUpgradeFlags(id, osUpgrade, appUpgrade); err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "patch VM upgrade flags failed", err)
 			return
 		}
 		current.OSUpgrade = osUpgrade
@@ -149,7 +149,7 @@ func handleVMDetail(w http.ResponseWriter, r *http.Request) {
 				respondWithError(w, http.StatusNotFound, "VM not found")
 				return
 			}
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "delete VM failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, map[string]string{"message": "VM deleted"})
@@ -186,7 +186,7 @@ func handleVMHealthCheck(hc *services.HealthChecker) http.HandlerFunc {
 		hc.CheckVM(r.Context(), vm)
 		updated, err := database.GetVM(id)
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "reload VM after health check failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, updated)

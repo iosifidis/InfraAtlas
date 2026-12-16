@@ -56,7 +56,7 @@ func handleHealthCheckAll(hc *services.HealthChecker) http.HandlerFunc {
 
 		checkedVMs, checkedDNS, err := hc.RunAll(r.Context())
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "health check sweep failed", err)
 			return
 		}
 

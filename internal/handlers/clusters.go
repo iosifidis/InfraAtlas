@@ -18,7 +18,7 @@ func handleClusters(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		clusters, err := database.GetClusters()
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "list clusters failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, clusters)
@@ -35,7 +35,7 @@ func handleClusters(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := database.CreateCluster(&c); err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "create cluster failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusCreated, c)
@@ -80,7 +80,7 @@ func handleClusterDetail(w http.ResponseWriter, r *http.Request) {
 				respondWithError(w, http.StatusNotFound, "Cluster not found")
 				return
 			}
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "update cluster failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, c)
@@ -91,7 +91,7 @@ func handleClusterDetail(w http.ResponseWriter, r *http.Request) {
 				respondWithError(w, http.StatusNotFound, "Cluster not found")
 				return
 			}
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "delete cluster failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, map[string]string{"message": "Cluster deleted"})

@@ -25,7 +25,7 @@ func handleDNSRecords(w http.ResponseWriter, r *http.Request) {
 
 		records, err := database.GetDNSRecords(search, recType)
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "list DNS records failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, records)
@@ -49,7 +49,7 @@ func handleDNSRecords(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if err := database.CreateDNSRecord(&rec); err != nil {
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "create DNS record failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusCreated, rec)
@@ -101,7 +101,7 @@ func handleDNSRecordDetail(w http.ResponseWriter, r *http.Request) {
 				respondWithError(w, http.StatusNotFound, "DNS Record not found")
 				return
 			}
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "update DNS record failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, rec)
@@ -112,7 +112,7 @@ func handleDNSRecordDetail(w http.ResponseWriter, r *http.Request) {
 				respondWithError(w, http.StatusNotFound, "DNS Record not found")
 				return
 			}
-			respondWithError(w, http.StatusInternalServerError, err.Error())
+			respondWithInternalError(w, "delete DNS record failed", err)
 			return
 		}
 		respondWithJSON(w, http.StatusOK, map[string]string{"message": "DNS record deleted"})
@@ -163,7 +163,7 @@ func handleDNSImport(w http.ResponseWriter, r *http.Request) {
 
 	inserted, updated, err := database.BulkUpsertDNSRecords(parsedRecords)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("Error saving DNS records: %v", err))
+		respondWithInternalError(w, "bulk upsert DNS records failed", err)
 		return
 	}
 

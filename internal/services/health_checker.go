@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/tls"
 	"database/sql"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -248,10 +250,15 @@ func (hc *HealthChecker) dialTCP(ctx context.Context, host string, port int, tim
 }
 
 func (hc *HealthChecker) probeHTTP(ctx context.Context, targetURL string) bool {
+	parsed, err := url.Parse(targetURL)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return false
+	}
+
 	reqCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, targetURL, nil)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, parsed.String(), nil)
 	if err != nil {
 		return false
 	}
@@ -259,6 +266,7 @@ func (hc *HealthChecker) probeHTTP(ctx context.Context, targetURL string) bool {
 	if err != nil {
 		return false
 	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	_ = resp.Body.Close()
 	return resp.StatusCode >= 100 && resp.StatusCode < 500
 }
