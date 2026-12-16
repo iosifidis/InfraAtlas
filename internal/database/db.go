@@ -614,6 +614,86 @@ func BulkUpsertDNSRecords(records []models.DNSRecord) (int, int, error) {
 	return inserted, updated, nil
 }
 
+// UpsertVMsTransactional upserts parsed CSV VM items inside a single SQLite transaction.
+func UpsertVMsTransactional(items []models.CSVImportItem) (created int, updated int, err error) {
+	tx, err := DB.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	clusterCache := make(map[string]int64)
+
+	for _, item := range items {
+		cName := strings.TrimSpace(item.ClusterName)
+		if cName == "" {
+			cName = "Default"
+		}
+		key := strings.ToLower(cName)
+		clusterID, ok := clusterCache[key]
+		if !ok {
+			if err := tx.QueryRow(`SELECT id FROM clusters WHERE LOWER(name) = LOWER(?)`, cName).Scan(&clusterID); err != nil {
+				if _, err := tx.Exec(
+					`INSERT OR IGNORE INTO clusters (name, description, updated_at) VALUES (?, '', CURRENT_TIMESTAMP)`,
+					cName,
+				); err != nil {
+					return 0, 0, err
+				}
+				if err := tx.QueryRow(`SELECT id FROM clusters WHERE LOWER(name) = LOWER(?)`, cName).Scan(&clusterID); err != nil {
+					return 0, 0, err
+				}
+			}
+			clusterCache[key] = clusterID
+		}
+
+		v := item.VM
+		v.ClusterID = clusterID
+
+		var existingID int64
+		qErr := tx.QueryRow(
+			`SELECT id FROM vms WHERE cluster_id = ? AND LOWER(name) = LOWER(?)`,
+			v.ClusterID, v.Name,
+		).Scan(&existingID)
+
+		if qErr == nil {
+			if _, err := tx.Exec(`
+				UPDATE vms SET
+					cluster_id = ?, name = ?, url = ?, in_use = ?, is_important = ?, is_internal = ?,
+					cpu = ?, ram = ?, disk = ?, extra_disk = ?, ipv4 = ?, ipv6 = ?, vpn = ?,
+					backup = ?, monitored = ?, os = ?, os_version = ?, os_upgrade = ?, app_upgrade = ?,
+					contact_person = ?, description = ?, health_port = ?, updated_at = CURRENT_TIMESTAMP
+				WHERE id = ?`,
+				v.ClusterID, v.Name, v.URL, v.InUse, v.IsImportant, v.IsInternal,
+				v.CPU, v.RAM, v.Disk, v.ExtraDisk, v.IPv4, v.IPv6, v.VPN,
+				v.Backup, v.Monitored, v.OS, v.OSVersion, v.OSUpgrade, v.AppUpgrade,
+				v.ContactPerson, v.Description, v.HealthPort, existingID,
+			); err != nil {
+				return 0, 0, err
+			}
+			updated++
+		} else {
+			if _, err := tx.Exec(`
+				INSERT INTO vms (
+					cluster_id, name, default_password, url, in_use, is_important, used_by_us, is_internal,
+					ansible, docker, cpu, ram, disk, extra_disk, ipv4, ipv6, vpn, backup, monitored,
+					os_upgrade, app_upgrade, os, os_version, contact_person, description, health_port, updated_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+				v.ClusterID, v.Name, v.DefaultPassword, v.URL, v.InUse, v.IsImportant, v.UsedByUs, v.IsInternal,
+				v.Ansible, v.Docker, v.CPU, v.RAM, v.Disk, v.ExtraDisk, v.IPv4, v.IPv6, v.VPN, v.Backup, v.Monitored,
+				v.OSUpgrade, v.AppUpgrade, v.OS, v.OSVersion, v.ContactPerson, v.Description, v.HealthPort,
+			); err != nil {
+				return 0, 0, err
+			}
+			created++
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	return created, updated, nil
+}
+
 // --- Users (Auth) ---
 
 func HasUsers() (bool, error) {

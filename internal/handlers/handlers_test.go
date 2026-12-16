@@ -244,7 +244,7 @@ func TestVMCRUDAndFilterHandlers(t *testing.T) {
 		t.Fatalf("expected 200 OK on CSV export, got %d", rrCSV.Code)
 	}
 	csvOut := rrCSV.Body.String()
-	if !strings.Contains(csvOut, "Ansible") || !strings.Contains(csvOut, "app-01") || strings.Contains(csvOut, "web-01") {
+	if !strings.Contains(csvOut, "cluster,name,urls") || !strings.Contains(csvOut, "app-01") || strings.Contains(csvOut, "web-01") {
 		t.Errorf("unexpected CSV export output: %s", csvOut)
 	}
 

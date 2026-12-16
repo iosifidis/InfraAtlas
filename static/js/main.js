@@ -11,6 +11,7 @@ import {
     openDeleteModal, closeDeleteModal, confirmDeletion,
     openDNSModal, closeDNSModal, saveDNSRecord,
     openDNSImportModal, closeDNSImportModal, submitDNSImport,
+    openVMImportModal, closeVMImportModal, submitVMImport,
     openProfileModal, closeProfileModal, submitProfileUpdate,
     addSoftwareRow, removeSoftwareRow
 } from './modals.js';
@@ -421,6 +422,7 @@ export function setupEventListeners() {
         else if (id === 'vm-modal') closeVMModal();
         else if (id === 'dns-modal') closeDNSModal();
         else if (id === 'dns-import-modal') closeDNSImportModal();
+        else if (id === 'vm-import-modal') closeVMImportModal();
         else if (id === 'ansible-sync-modal') closeAnsibleSyncModal();
         else if (id === 'profile-modal') closeProfileModal();
         else if (id === 'delete-modal') closeDeleteModal();
@@ -563,6 +565,7 @@ Object.assign(window, {
     openDeleteModal, closeDeleteModal, confirmDeletion,
     openDNSModal, closeDNSModal, saveDNSRecord,
     openDNSImportModal, closeDNSImportModal, submitDNSImport,
+    openVMImportModal, closeVMImportModal, submitVMImport,
     openProfileModal, closeProfileModal, submitProfileUpdate,
     addSoftwareRow, removeSoftwareRow,
     downloadBackup, restoreBackup,

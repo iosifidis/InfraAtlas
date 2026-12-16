@@ -70,11 +70,13 @@ func NewRouter(staticFS embed.FS, port, basePath string) http.Handler {
 	apiMux.HandleFunc("POST /api/ansible/sync", handleAnsibleRun(port))
 	apiMux.HandleFunc("POST /api/settings/token", handleAPITokenGenerate)
 
-	// Stats, Settings, Backup and Export APIs
+	// Stats, Settings, Backup and Export/Import APIs
 	apiMux.HandleFunc("GET /api/stats", handleStats)
 	apiMux.HandleFunc("GET /api/settings", handleSettings)
 	apiMux.HandleFunc("POST /api/settings", handleSettings)
+	apiMux.HandleFunc("GET /api/csv/export", handleExportCSV)
 	apiMux.HandleFunc("GET /api/export/csv", handleExportCSV)
+	apiMux.HandleFunc("POST /api/csv/import", handleImportCSV)
 	apiMux.HandleFunc("GET /api/backup", handleBackupDownload)
 	apiMux.HandleFunc("POST /api/backup/restore", handleBackupRestore)
 

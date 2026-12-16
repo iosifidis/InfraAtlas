@@ -434,7 +434,7 @@ export function exportReportCSV() {
     if (docker !== '') queryParams.push(`docker=${encodeURIComponent(docker)}`);
     if (state.activeReportPreset === 'unmonitored') queryParams.push('monitored=0');
     
-    const url = apiUrl('/api/export/csv' + (queryParams.length ? '?' + queryParams.join('&') : ''));
+    const url = apiUrl('/api/csv/export' + (queryParams.length ? '?' + queryParams.join('&') : ''));
     window.open(url, '_blank');
 }
 

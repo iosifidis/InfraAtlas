@@ -492,6 +492,77 @@ export function collectSoftwareRows() {
     return rows;
 }
 
+// --- VM CSV Import Modal ---
+export function openVMImportModal() {
+    const _trigger = document.activeElement;
+    const modal = document.getElementById('vm-import-modal');
+    const form = document.getElementById('vm-import-form');
+    const alertBox = document.getElementById('vm-import-alert');
+    form.reset();
+    alertBox.classList.add('hidden');
+    modal.classList.remove('hidden');
+    openFocusTrap(modal.querySelector('.modal-box'), _trigger);
+}
+
+export function closeVMImportModal() {
+    closeFocusTrap();
+    document.getElementById('vm-import-modal').classList.add('hidden');
+}
+
+export function submitVMImport(e) {
+    e.preventDefault();
+    const fileInput = document.getElementById('vm-file-input');
+    const pasteInput = document.getElementById('vm-paste-input').value.trim();
+    const alertBox = document.getElementById('vm-import-alert');
+
+    const handleSuccess = (data) => {
+        const summary = `Ολοκληρώθηκε! Δημιουργήθηκαν: ${data.created || 0} | Ενημερώθηκαν: ${data.updated || 0} | Παραλείφθηκαν: ${data.skipped || 0}`;
+        if (Array.isArray(data.errors) && data.errors.length > 0) {
+            alertBox.className = 'alert alert-warning';
+            alertBox.innerHTML = `<div><strong>${escapeHTML(summary)}</strong><ul style="margin:0.5rem 0 0 1.2rem; font-size:0.8rem;">${data.errors.map(err => `<li>${escapeHTML(err)}</li>`).join('')}</ul></div>`;
+        } else {
+            alertBox.className = 'alert alert-success';
+            alertBox.textContent = summary;
+        }
+        alertBox.classList.remove('hidden');
+        fetchClusters();
+        fetchVMs();
+        if (window.fetchStats) window.fetchStats();
+        if (!data.errors || data.errors.length === 0) {
+            setTimeout(() => closeVMImportModal(), 1400);
+        }
+    };
+
+    const handleError = (err) => {
+        alertBox.className = 'alert alert-danger';
+        alertBox.textContent = err.message;
+        alertBox.classList.remove('hidden');
+    };
+
+    if (fileInput.files.length > 0) {
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+        apiFetch(apiUrl('/api/csv/import'), {
+            method: 'POST',
+            body: formData
+        })
+        .then(handleSuccess)
+        .catch(handleError);
+    } else if (pasteInput) {
+        apiFetch(apiUrl('/api/csv/import'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/csv' },
+            body: pasteInput
+        })
+        .then(handleSuccess)
+        .catch(handleError);
+    } else {
+        alertBox.className = 'alert alert-danger';
+        alertBox.textContent = 'Παρακαλώ επιλέξτε αρχείο CSV ή επικολλήστε το περιεχόμενο.';
+        alertBox.classList.remove('hidden');
+    }
+}
+
 // --- Profile Modal ---
 export function openProfileModal() {
     const _trigger = document.activeElement;

@@ -110,3 +110,18 @@ type HealthResponse struct {
 	DB      string `json:"db"`
 	Version string `json:"version"`
 }
+
+// CSVImportItem represents a single parsed VM row with its target cluster name.
+type CSVImportItem struct {
+	RowNumber   int
+	ClusterName string
+	VM          VM
+}
+
+// CSVImportResult summarizes the outcome of a CSV bulk import operation.
+type CSVImportResult struct {
+	Created int      `json:"created"`
+	Updated int      `json:"updated"`
+	Skipped int      `json:"skipped"`
+	Errors  []string `json:"errors"`
+}
