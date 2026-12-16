@@ -2157,3 +2157,20 @@ textarea:focus:not(:focus-visible) {
         grid-template-columns: 1fr 1fr;
     }
 }
+
+/* Health, DNS Status Badges & Backups Table */
+.badge-secondary {
+    background: rgba(148, 163, 184, 0.16);
+    color: #94a3b8;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.badge-success,
+.badge-danger,
+.badge-info,
+.badge-warning,
+.badge-primary,
+.badge-secondary {
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}

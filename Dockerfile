@@ -1,5 +1,5 @@
 # Stage 1: Build the static Go binary
-FROM golang:alpine AS builder
+FROM golang:1.25-alpine AS builder
 
 WORKDIR /build
 
@@ -11,24 +11,26 @@ RUN go mod download
 COPY . .
 
 # Compile a static binary without CGO dependency
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o infraatlas ./cmd/infraatlas
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /infraatlas ./cmd/infraatlas
 
 # Stage 2: Create a minimal production image
-FROM alpine:latest
+FROM alpine:3.21
 
-# Install certificates and timezone data
-RUN apk --no-cache add ca-certificates tzdata
+# Install certificates, timezone data, su-exec for privilege drop, and wget for healthcheck
+RUN apk --no-cache add ca-certificates tzdata su-exec wget
 
 WORKDIR /app
 
-# Copy the static binary from builder stage
-COPY --from=builder /build/infraatlas /app/infraatlas
+# Copy the static binary and entrypoint script
+COPY --from=builder /infraatlas /usr/local/bin/infraatlas
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-# Create the data directory for SQLite bind volume
-RUN mkdir -p /app/data
+RUN chmod +x /usr/local/bin/entrypoint.sh && mkdir -p /app/data /app/data/backups
 
-# Expose port 8080
+# Expose default port
 EXPOSE 8080
 
-# Execute server using defaults pointing to the persistent mount
-ENTRYPOINT ["/app/infraatlas", "-db", "/app/data/dashboard.db", "-port", "8080"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD wget -qO- "http://127.0.0.1:${PORT:-8080}/health" >/dev/null || exit 1
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
