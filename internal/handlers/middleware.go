@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"infraatlas/internal/config"
 	"infraatlas/internal/database"
 )
 
@@ -139,15 +140,54 @@ func startSessionCleanup() {
 	}()
 }
 
-func setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
+func cookiePath(basePath string) string {
+	norm := config.NormalizeBasePath(basePath)
+	if norm == "" {
+		return "/"
+	}
+	return norm + "/"
+}
+
+func setSessionCookie(w http.ResponseWriter, r *http.Request, token, basePath string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    token,
 		Expires:  time.Now().Add(sessionDuration),
 		HttpOnly: true,
 		Secure:   isSecureRequest(r),
-		Path:     "/",
+		Path:     cookiePath(basePath),
 		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// BasePathMiddleware handles subpath hosting by redirecting exact basePath to basePath+"/"
+// and stripping basePath from incoming requests before delegating to next.
+func BasePathMiddleware(basePath string, next http.Handler) http.Handler {
+	norm := config.NormalizeBasePath(basePath)
+	if norm == "" {
+		return next
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if p == "/health" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if p == norm {
+			http.Redirect(w, r, norm+"/", http.StatusMovedPermanently)
+			return
+		}
+		if strings.HasPrefix(p, norm+"/") {
+			r2 := r.Clone(r.Context())
+			r2.URL.Path = strings.TrimPrefix(p, norm)
+			if r2.URL.RawPath != "" && strings.HasPrefix(r2.URL.RawPath, norm+"/") {
+				r2.URL.RawPath = strings.TrimPrefix(r2.URL.RawPath, norm)
+			}
+			next.ServeHTTP(w, r2)
+			return
+		}
+		http.NotFound(w, r)
 	})
 }
 

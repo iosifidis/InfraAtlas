@@ -77,6 +77,24 @@ docker compose up --build -d
 
 Η εφαρμογή θα είναι διαθέσιμη στη διεύθυνση: **`http://localhost:8080`**
 
+### Reverse Proxy με Caddy (Subdomain & Subpath)
+
+1. **Subdomain (`infraatlas.example.com`)** (`BASE_PATH=""`):
+   ```caddyfile
+   infraatlas.example.com {
+       reverse_proxy infraatlas:8080
+   }
+   ```
+
+2. **Subpath (`example.com/infraatlas/`)** (με `BASE_PATH=/infraatlas` στο container):
+   ```caddyfile
+   example.com {
+       handle /infraatlas* {
+           reverse_proxy infraatlas:8080
+       }
+   }
+   ```
+
 ---
 
 ## 📂 Δομή Αρχείων Έργου

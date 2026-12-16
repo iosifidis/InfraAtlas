@@ -1,5 +1,5 @@
 import { state, defaultFields } from './state.js';
-import { apiFetch, setUnauthorizedHandler } from './api.js';
+import { apiFetch, apiUrl, setUnauthorizedHandler } from './api.js';
 import { escapeHTML, debounce, togglePasswordVisibility, showAlert, showToast } from './utils.js';
 import { renderStatsDashboard, renderClusters, populateClusterDropdowns } from './views/dashboard.js';
 import { renderVMs, renderUpgradesTab, toggleVMUpgrade, toggleSelectAllVMs, updateSelectedVMsCount, getSelectedVMIDs } from './views/vms.js';
@@ -18,7 +18,7 @@ import {
 // --- Authentication & Setup Flows ---
 
 export function checkAuthStatus() {
-    fetch('/api/auth/status')
+    fetch(apiUrl('/api/auth/status'))
         .then(res => res.json())
         .then(data => {
             state.setupCompleted = data.setup_completed;
@@ -188,7 +188,7 @@ export function switchTab(tabId) {
 // --- Data Fetching APIs ---
 
 export function fetchSettings() {
-    apiFetch('/api/settings')
+    apiFetch(apiUrl('/api/settings'))
         .then(data => {
             state.settings = data;
             applySettingsToUI();
@@ -197,7 +197,7 @@ export function fetchSettings() {
 }
 
 export function fetchStats() {
-    apiFetch('/api/stats')
+    apiFetch(apiUrl('/api/stats'))
         .then(data => {
             state.stats = data;
             renderStatsDashboard();
@@ -206,7 +206,7 @@ export function fetchStats() {
 }
 
 export function fetchClusters() {
-    apiFetch('/api/clusters')
+    apiFetch(apiUrl('/api/clusters'))
         .then(data => {
             state.clusters = data || [];
             renderClusters();
@@ -216,7 +216,7 @@ export function fetchClusters() {
 }
 
 export function fetchVMs() {
-    return apiFetch('/api/vms?t=' + Date.now())
+    return apiFetch(apiUrl('/api/vms?t=' + Date.now()))
         .then(data => {
             state.vms = data || [];
             state.vmsLoaded = true;
@@ -296,7 +296,7 @@ export function saveSettings(e) {
         }
     });
 
-    apiFetch('/api/settings', {
+    apiFetch(apiUrl('/api/settings'), {
         method: 'POST',
         body: JSON.stringify(payload)
     })
@@ -310,7 +310,7 @@ export function saveSettings(e) {
 }
 
 export function loadUserProfile() {
-    apiFetch('/api/auth/profile')
+    apiFetch(apiUrl('/api/auth/profile'))
         .then(data => {
             if (data && data.username) {
                 const userDisp = document.getElementById('user-display-name');
@@ -356,7 +356,7 @@ export function setupEventListeners() {
     if (logoutBtn) {
         logoutBtn.addEventListener('click', () => {
             closeMobileSidebar();
-            fetch('/api/auth/logout', { method: 'POST' })
+            fetch(apiUrl('/api/auth/logout'), { method: 'POST' })
                 .then(() => {
                     state.loggedIn = false;
                     updateAuthUI();
@@ -382,9 +382,9 @@ export function setupEventListeners() {
                     showAlert('Οι κωδικοί πρόσβασης δεν ταιριάζουν.');
                     return;
                 }
-                sendAuthRequest('/api/auth/setup', { username, password });
+                sendAuthRequest(apiUrl('/api/auth/setup'), { username, password });
             } else {
-                sendAuthRequest('/api/auth/login', { username, password });
+                sendAuthRequest(apiUrl('/api/auth/login'), { username, password });
             }
         });
     }
@@ -435,7 +435,7 @@ export function setupEventListeners() {
 }
 
 export function fetchAnsibleStatus() {
-    apiFetch('/api/ansible/status')
+    apiFetch(apiUrl('/api/ansible/status'))
         .then(data => {
             state.ansibleAvailable = !!data.available;
             const statusEl = document.getElementById('ansible-server-status');
@@ -451,7 +451,7 @@ export function fetchAnsibleStatus() {
 }
 
 export function generateAPIToken() {
-    apiFetch('/api/settings/token', { method: 'POST' })
+    apiFetch(apiUrl('/api/settings/token'), { method: 'POST' })
         .then(data => {
             state.settings.api_token = data.api_token;
             const el = document.getElementById('setting-api_token');
@@ -495,9 +495,9 @@ export function syncSelectedVMsWithAnsible() {
         const token = state.settings.api_token || '<API_TOKEN_ΑΠΟ_ΡΥΘΜΙΣΕΙΣ>';
         statusEl.innerHTML = `<span class="badge badge-info">Εξωτερική Εκτέλεση Ansible</span> Το <code>ansible-playbook</code> δεν είναι εγκατεστημένο σε αυτόν τον server. Τρέξτε την παρακάτω εντολή από το control node σας:`;
         outputEl.textContent =
-            `INFRAATLAS_URL="${origin}" \\\n` +
+            `INFRAATLAS_URL="${origin}${apiUrl('')}" \\\n` +
             `INFRAATLAS_TOKEN="${token}" \\\n` +
-            `ansible-playbook -i "${origin}/api/ansible/inventory?all=1" ansible/sync-infraatlas.yml`;
+            `ansible-playbook -i "${origin}${apiUrl('/api/ansible/inventory?all=1')}" ansible/sync-infraatlas.yml`;
         return;
     }
 
@@ -505,7 +505,7 @@ export function syncSelectedVMsWithAnsible() {
     outputEl.textContent = 'Running ansible-playbook...';
     if (window.lucide) window.lucide.createIcons({ nodes: [statusEl] });
 
-    apiFetch('/api/ansible/sync', {
+    apiFetch(apiUrl('/api/ansible/sync'), {
         method: 'POST',
         body: JSON.stringify({ vm_ids: vmIDs })
     })
@@ -526,7 +526,7 @@ export function syncSelectedVMsWithAnsible() {
 }
 
 export function downloadBackup() {
-    window.open('/api/backup', '_blank');
+    window.open(apiUrl('/api/backup'), '_blank');
 }
 
 export function restoreBackup() {
@@ -542,7 +542,7 @@ export function restoreBackup() {
     const formData = new FormData();
     formData.append('backup', fileInput.files[0]);
 
-    apiFetch('/api/backup/restore', {
+    apiFetch(apiUrl('/api/backup/restore'), {
         method: 'POST',
         body: formData
     })

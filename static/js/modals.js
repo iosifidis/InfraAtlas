@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { apiFetch } from './api.js';
+import { apiFetch, apiUrl } from './api.js';
 import { escapeHTML, showToast, openFocusTrap, closeFocusTrap } from './utils.js';
 import { fetchClusters, fetchVMs } from './main.js';
 import { fetchDNSRecords } from './views/dns.js';
@@ -45,7 +45,7 @@ export function saveCluster(e) {
 
     const payload = { name, description };
     const method = id ? 'PUT' : 'POST';
-    const url = id ? `/api/clusters/${id}` : '/api/clusters';
+    const url = apiUrl(id ? `/api/clusters/${id}` : '/api/clusters');
 
     apiFetch(url, {
         method: method,
@@ -79,7 +79,7 @@ export function openVMModal(id = null) {
     if (id) {
         title.textContent = 'Επεξεργασία Virtual Machine';
 
-        apiFetch(`/api/vms/${id}`)
+        apiFetch(apiUrl(`/api/vms/${id}`))
             .then(v => {
                 document.getElementById('vm-id').value = v.id;
                 document.getElementById('vm-cluster-id').value = v.cluster_id;
@@ -205,7 +205,7 @@ export function saveVM(e) {
     };
 
     const method = id ? 'PUT' : 'POST';
-    const url = id ? `/api/vms/${id}` : '/api/vms';
+    const url = apiUrl(id ? `/api/vms/${id}` : '/api/vms');
 
     apiFetch(url, {
         method: method,
@@ -254,7 +254,7 @@ export function confirmDeletion() {
     if (type === 'cluster') url = `/api/clusters/${id}`;
     if (type === 'dns') url = `/api/dns/${id}`;
 
-    apiFetch(url, { method: 'DELETE' })
+    apiFetch(apiUrl(url), { method: 'DELETE' })
         .then(() => {
             closeDeleteModal();
             if (type === 'cluster') fetchClusters();
@@ -336,7 +336,7 @@ export function saveDNSRecord(e) {
 
     const payload = { name, type, value, ttl: 86400, description };
     const method = id ? 'PUT' : 'POST';
-    const url = id ? `/api/dns/${id}` : '/api/dns';
+    const url = apiUrl(id ? `/api/dns/${id}` : '/api/dns');
 
     apiFetch(url, {
         method: method,
@@ -376,7 +376,7 @@ export function submitDNSImport(e) {
         const formData = new FormData();
         formData.append('zonefile', fileInput.files[0]);
 
-        fetch('/api/dns/import', {
+        fetch(apiUrl('/api/dns/import'), {
             method: 'POST',
             body: formData
         })
@@ -400,7 +400,7 @@ export function submitDNSImport(e) {
                 alertBox.classList.remove('hidden');
             });
     } else if (pasteInput) {
-        fetch('/api/dns/import', {
+        fetch(apiUrl('/api/dns/import'), {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain' },
             body: pasteInput
@@ -501,7 +501,7 @@ export function openProfileModal() {
     form.reset();
     alertBox.classList.add('hidden');
 
-    apiFetch('/api/auth/profile')
+    apiFetch(apiUrl('/api/auth/profile'))
         .then(data => {
             document.getElementById('profile-username').value = data.username || 'admin';
             modal.classList.remove('hidden');
@@ -539,7 +539,7 @@ export function submitProfileUpdate(e) {
         return;
     }
 
-    apiFetch('/api/auth/profile', {
+    apiFetch(apiUrl('/api/auth/profile'), {
         method: 'POST',
         body: JSON.stringify({
             username: username,

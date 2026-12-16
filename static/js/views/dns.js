@@ -1,6 +1,6 @@
 import { state } from '../state.js';
 import { escapeHTML } from '../utils.js';
-import { apiFetch } from '../api.js';
+import { apiFetch, apiUrl } from '../api.js';
 
 export function fetchDNSRecords() {
     const searchInput = document.getElementById('dns-search');
@@ -12,7 +12,7 @@ export function fetchDNSRecords() {
     if (search) queryParams.push(`search=${encodeURIComponent(search)}`);
     if (type) queryParams.push(`type=${encodeURIComponent(type)}`);
 
-    const url = '/api/dns' + (queryParams.length ? '?' + queryParams.join('&') : '');
+    const url = apiUrl('/api/dns' + (queryParams.length ? '?' + queryParams.join('&') : ''));
 
     apiFetch(url)
         .then(data => {

@@ -1,6 +1,6 @@
 import { state } from '../state.js';
 import { escapeHTML, sanitizeURL, csvEscape, showToast } from '../utils.js';
-import { apiFetch } from '../api.js';
+import { apiFetch, apiUrl } from '../api.js';
 
 export function normalizeHost(str) {
     if (!str) return '';
@@ -125,8 +125,8 @@ export function runReport() {
 
     if (state.activeReportPreset === 'unmatched-dns') {
         Promise.all([
-            apiFetch('/api/vms'),
-            apiFetch('/api/dns')
+            apiFetch(apiUrl('/api/vms')),
+            apiFetch(apiUrl('/api/dns'))
         ])
         .then(([vms, dnsRecords]) => {
             const unmatchedDNS = (dnsRecords || []).filter(r => !isDNSRecordMatchedToVM(r, vms || []));
@@ -138,8 +138,8 @@ export function runReport() {
 
     if (state.activeReportPreset === 'unmatched-vms') {
         Promise.all([
-            apiFetch('/api/vms'),
-            apiFetch('/api/dns')
+            apiFetch(apiUrl('/api/vms')),
+            apiFetch(apiUrl('/api/dns'))
         ])
         .then(([vms, dnsRecords]) => {
             let unmatchedVMs = (vms || []).filter(v => !isVMMatchedToDNS(v, dnsRecords || []));
@@ -161,7 +161,7 @@ export function runReport() {
     if (inUse !== '') queryParams.push(`in_use=${inUse}`);
     if (important !== '') queryParams.push(`is_important=${important}`);
 
-    const url = '/api/vms' + (queryParams.length ? '?' + queryParams.join('&') : '');
+    const url = apiUrl('/api/vms' + (queryParams.length ? '?' + queryParams.join('&') : ''));
 
     apiFetch(url)
         .then(data => {
@@ -434,7 +434,7 @@ export function exportReportCSV() {
     if (docker !== '') queryParams.push(`docker=${encodeURIComponent(docker)}`);
     if (state.activeReportPreset === 'unmonitored') queryParams.push('monitored=0');
     
-    const url = '/api/export/csv' + (queryParams.length ? '?' + queryParams.join('&') : '');
+    const url = apiUrl('/api/export/csv' + (queryParams.length ? '?' + queryParams.join('&') : ''));
     window.open(url, '_blank');
 }
 

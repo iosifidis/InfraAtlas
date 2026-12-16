@@ -1,6 +1,6 @@
 import { state } from '../state.js';
 import { escapeHTML, sanitizeURL, showToast } from '../utils.js';
-import { apiFetch } from '../api.js';
+import { apiFetch, apiUrl } from '../api.js';
 import { renderStatsDashboard } from './dashboard.js';
 
 export function renderVMs() {
@@ -288,7 +288,7 @@ export function toggleVMUpgrade(vmId, field, isChecked) {
     const patch = {};
     patch[field] = newVal;
 
-    apiFetch(`/api/vms/${vmId}`, {
+    apiFetch(apiUrl(`/api/vms/${vmId}`), {
         method: 'PATCH',
         body: JSON.stringify(patch)
     })

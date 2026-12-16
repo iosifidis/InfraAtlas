@@ -2,20 +2,33 @@ package handlers
 
 import (
 	"embed"
+	"encoding/json"
+	"fmt"
+	"html"
 	"io/fs"
 	"log"
 	"net/http"
+	"strings"
+
+	"infraatlas/internal/config"
 )
 
-// NewRouter sets up all public, authenticated, and static routes and starts background session cleanup.
-func NewRouter(staticFS embed.FS, port string) http.Handler {
+// NewRouter sets up all public, authenticated, and static routes with BasePath support.
+func NewRouter(staticFS embed.FS, port, basePath string) http.Handler {
 	startSessionCleanup()
 	PrimeSetupCache()
+
+	normBasePath := config.NormalizeBasePath(basePath)
 
 	subFS, err := fs.Sub(staticFS, "static")
 	if err != nil {
 		log.Fatalf("Failed to sub-embed static folder: %v", err)
 	}
+	rawIndexBytes, err := fs.ReadFile(subFS, "index.html")
+	if err != nil {
+		log.Fatalf("Failed to read embedded index.html: %v", err)
+	}
+	injectedIndex := injectBasePathHTML(string(rawIndexBytes), normBasePath)
 	fileServer := http.FileServer(http.FS(subFS))
 
 	mux := http.NewServeMux()
@@ -25,9 +38,9 @@ func NewRouter(staticFS embed.FS, port string) http.Handler {
 
 	// Auth Public/Status Endpoints
 	mux.HandleFunc("GET /api/auth/status", handleAuthStatus)
-	mux.HandleFunc("POST /api/auth/setup", handleAuthSetup)
-	mux.HandleFunc("POST /api/auth/login", handleAuthLogin)
-	mux.HandleFunc("POST /api/auth/logout", handleAuthLogout)
+	mux.HandleFunc("POST /api/auth/setup", handleAuthSetup(normBasePath))
+	mux.HandleFunc("POST /api/auth/login", handleAuthLogin(normBasePath))
+	mux.HandleFunc("POST /api/auth/logout", handleAuthLogout(normBasePath))
 
 	// Protected API Multiplexer
 	apiMux := http.NewServeMux()
@@ -75,13 +88,32 @@ func NewRouter(staticFS embed.FS, port string) http.Handler {
 
 	mux.Handle("/api/", AuthMiddleware(apiMux))
 
-	noCacheFileServer := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	staticHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 		w.Header().Set("Pragma", "no-cache")
 		w.Header().Set("Expires", "0")
+
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(injectedIndex))
+			return
+		}
 		fileServer.ServeHTTP(w, r)
 	})
-	mux.Handle("/", noCacheFileServer)
+	mux.Handle("/", staticHandler)
 
-	return mux
+	return BasePathMiddleware(normBasePath, mux)
+}
+
+func injectBasePathHTML(htmlContent, basePath string) string {
+	jsBasePath, _ := json.Marshal(basePath)
+	injection := fmt.Sprintf(
+		"\n    <meta name=\"base-path\" content=\"%s\">\n    <script>window.__BASE_PATH__ = %s;</script>\n</head>",
+		html.EscapeString(basePath),
+		string(jsBasePath),
+	)
+	if strings.Contains(htmlContent, "</head>") {
+		return strings.Replace(htmlContent, "</head>", injection, 1)
+	}
+	return htmlContent
 }
