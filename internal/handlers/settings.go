@@ -32,6 +32,7 @@ func handleStats(w http.ResponseWriter, r *http.Request) {
 	var totalCPU, totalRAM, totalDisk, totalExtraDisk float64
 	var totalVMs, inUseVMs, importantVMs, usedByUsVMs, monitoredVMs int
 	var ansibleVMs, dockerVMs, vpnVMs, osUpgradeVMs, appUpgradeVMs int
+	var onlineVMs, offlineVMs int
 
 	clusterStats := make(map[int64]map[string]interface{})
 	for _, c := range clusters {
@@ -52,6 +53,11 @@ func handleStats(w http.ResponseWriter, r *http.Request) {
 		totalVMs++
 		if v.InUse == 1 {
 			inUseVMs++
+			if v.HealthStatus == "up" {
+				onlineVMs++
+			} else if v.HealthStatus == "down" {
+				offlineVMs++
+			}
 		}
 		if v.IsImportant == 1 {
 			importantVMs++
@@ -117,6 +123,8 @@ func handleStats(w http.ResponseWriter, r *http.Request) {
 		"vpn_vms":              vpnVMs,
 		"os_upgrade_vms":       osUpgradeVMs,
 		"app_upgrade_vms":      appUpgradeVMs,
+		"online_vms":           onlineVMs,
+		"offline_vms":          offlineVMs,
 		"total_dns_records":    len(dnsRecords),
 		"total_cpu":            totalCPU,
 		"total_ram":            totalRAM,

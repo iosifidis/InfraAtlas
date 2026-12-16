@@ -68,7 +68,16 @@ export function renderVMs() {
             window.openVMModal(v.id);
         };
 
-        let badgesHtml = '';
+        let healthBadgeHtml = '';
+        if (v.health_status === 'up') {
+            healthBadgeHtml = `<span class="badge badge-success" style="margin-left:4px;" title="Τελευταίος έλεγχος: ${escapeHTML(v.last_check_at || '')}">ONLINE${v.latency_ms ? ' ' + v.latency_ms + 'ms' : ''}</span>`;
+        } else if (v.health_status === 'down') {
+            healthBadgeHtml = `<span class="badge badge-danger" style="margin-left:4px;" title="Τελευταίος έλεγχος: ${escapeHTML(v.last_check_at || '')}">OFFLINE</span>`;
+        } else {
+            healthBadgeHtml = `<span class="badge badge-secondary" style="margin-left:4px;">N/A</span>`;
+        }
+
+        let badgesHtml = healthBadgeHtml;
         if (v.is_important === 1) badgesHtml += '<span class="badge badge-danger" style="margin-left:4px;">Important</span>';
         if (v.monitored === 1) badgesHtml += '<span class="badge badge-success" style="margin-left:4px;">Monitored</span>';
         if (v.os_upgrade === 1) badgesHtml += '<span class="badge badge-warning" style="margin-left:4px;" title="Αναβάθμιση Λειτουργικού">OS Upgr</span>';
@@ -115,6 +124,7 @@ export function renderVMs() {
             </td>
             <td class="actions-col col-actions">
                 <div class="table-actions">
+                    <button class="btn-icon-only" onclick="event.stopPropagation(); checkSingleVM(${v.id}, this)" title="Έλεγχος Υγείας"><i data-lucide="activity"></i></button>
                     <button class="btn-icon-only" onclick="event.stopPropagation(); openVMModal(${v.id})" title="Επεξεργασία"><i data-lucide="edit-3"></i></button>
                     <button class="btn-icon-only text-danger" onclick="event.stopPropagation(); openDeleteModal('vm', ${v.id})" title="Διαγραφή"><i data-lucide="trash-2"></i></button>
                 </div>

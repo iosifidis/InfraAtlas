@@ -10,6 +10,7 @@ import (
 
 	"infraatlas/internal/database"
 	"infraatlas/internal/models"
+	"infraatlas/internal/services"
 )
 
 func parseIntQueryParam(val string) *int {
@@ -155,5 +156,39 @@ func handleVMDetail(w http.ResponseWriter, r *http.Request) {
 
 	default:
 		respondWithError(w, http.StatusMethodNotAllowed, "Method not allowed")
+	}
+}
+
+// handleVMHealthCheck triggers an immediate health check for a single VM.
+func handleVMHealthCheck(hc *services.HealthChecker) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			respondWithError(w, http.StatusMethodNotAllowed, "Method not allowed")
+			return
+		}
+		if hc == nil {
+			respondWithError(w, http.StatusServiceUnavailable, "Health checker not configured")
+			return
+		}
+
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			respondWithError(w, http.StatusBadRequest, "Invalid VM ID")
+			return
+		}
+
+		vm, err := database.GetVM(id)
+		if err != nil {
+			respondWithError(w, http.StatusNotFound, "VM not found")
+			return
+		}
+
+		hc.CheckVM(r.Context(), vm)
+		updated, err := database.GetVM(id)
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		respondWithJSON(w, http.StatusOK, updated)
 	}
 }

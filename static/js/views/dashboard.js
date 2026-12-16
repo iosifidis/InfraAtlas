@@ -14,6 +14,8 @@ export function renderStatsDashboard() {
     setVal('stat-in-use', stats.in_use_vms || 0);
     setVal('stat-important', stats.important_vms || 0);
     setVal('stat-monitored', stats.monitored_vms || 0);
+    setVal('stat-online', stats.online_vms || 0);
+    setVal('stat-offline', stats.offline_vms || 0);
     setVal('stat-internal', stats.used_by_us_vms || 0);
 
     const allocatedCPU = stats.total_cpu || 0;

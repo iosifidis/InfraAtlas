@@ -15,7 +15,7 @@ import (
 )
 
 // NewRouter sets up all public, authenticated, and static routes with BasePath support.
-func NewRouter(staticFS embed.FS, port, basePath string, backupMgr *services.BackupManager) http.Handler {
+func NewRouter(staticFS embed.FS, port, basePath string, backupMgr *services.BackupManager, healthChecker *services.HealthChecker) http.Handler {
 	startSessionCleanup()
 	PrimeSetupCache()
 
@@ -64,6 +64,10 @@ func NewRouter(staticFS embed.FS, port, basePath string, backupMgr *services.Bac
 	apiMux.HandleFunc("PUT /api/vms/{id}", handleVMDetail)
 	apiMux.HandleFunc("PATCH /api/vms/{id}", handleVMDetail)
 	apiMux.HandleFunc("DELETE /api/vms/{id}", handleVMDetail)
+	apiMux.HandleFunc("POST /api/vms/{id}/check", handleVMHealthCheck(healthChecker))
+
+	// Active Health Sweep API
+	apiMux.HandleFunc("POST /api/health/check-all", handleHealthCheckAll(healthChecker))
 
 	// Ansible Integration API (Optional)
 	apiMux.HandleFunc("GET /api/ansible/status", handleAnsibleStatus)

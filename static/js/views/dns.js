@@ -38,7 +38,7 @@ export function renderDNSRecords() {
     tbody.innerHTML = '';
 
     if (state.dnsRecords.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="text-secondary" style="text-align: center; padding: 2rem;">Δεν βρέθηκαν εγγραφές DNS.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="text-secondary" style="text-align: center; padding: 2rem;">Δεν βρέθηκαν εγγραφές DNS.</td></tr>`;
         return;
     }
 
@@ -77,6 +77,13 @@ export function renderDNSRecords() {
             window.openDNSModal(r.id);
         };
 
+        const dnsStatus = (r.dns_status || 'unknown').toLowerCase();
+        const dnsBadge = dnsStatus === 'ok'
+            ? '<span class="badge badge-success">OK</span>'
+            : (dnsStatus === 'mismatch'
+                ? '<span class="badge badge-danger">MISMATCH</span>'
+                : '<span class="badge badge-secondary">UNKNOWN</span>');
+
         row.innerHTML = `
             <td class="col-dns-info">
                 <div class="vm-row-flex">
@@ -92,6 +99,7 @@ export function renderDNSRecords() {
             </td>
             <td><span class="badge ${badgeClass}">${escapeHTML(r.type)}</span></td>
             <td><code>${escapeHTML(r.value)}</code></td>
+            <td>${dnsBadge}</td>
             <td>
                 <button class="btn btn-outline" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" onclick="event.stopPropagation(); linkDNSToVM('${escapeHTML(r.value)}', '${escapeHTML(r.name)}')">
                     <i data-lucide="link" style="width:12px; height:12px;"></i>

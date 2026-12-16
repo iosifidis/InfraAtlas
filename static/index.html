@@ -195,6 +195,17 @@
                                 <h3 class="stat-value" id="stat-monitored">0</h3>
                             </div>
                         </div>
+                        <div class="stat-card glass">
+                            <div class="stat-icon icon-success"><i data-lucide="heart-pulse"></i></div>
+                            <div class="stat-info">
+                                <span class="stat-label">Υγεία (Online / Offline)</span>
+                                <h3 class="stat-value"><span id="stat-online" style="color:var(--success);">0</span> / <span id="stat-offline" style="color:var(--danger);">0</span></h3>
+                                <button type="button" class="btn btn-outline" style="margin-top:0.4rem; padding:0.2rem 0.55rem; font-size:0.72rem;" onclick="runHealthCheckAll(this)">
+                                    <i data-lucide="refresh-cw" style="width:12px;height:12px;"></i>
+                                    <span>Έλεγχος Υγείας Τώρα</span>
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Resource Allocation Grid -->
@@ -456,8 +467,9 @@
                                             <i id="dns-sort-icon-value" data-lucide="arrow-up-down"
                                                 class="sort-icon"></i>
                                         </th>
+                                        <th>Κατάσταση</th>
                                         <th>Σύνδεση με VM</th>
-                                        <th class="actions-col">Ενέργειες</th>
+                                        <th class="actions-col">Ενέργες</th>
                                     </tr>
                                 </thead>
                                 <tbody id="dns-tbody">
@@ -1066,6 +1078,10 @@
                         <div class="form-group" data-customfield="contact_person">
                             <label for="vm-contact">Υπεύθυνος Επικοινωνίας</label>
                             <input type="text" id="vm-contact" placeholder="π.χ. Γιώργος Παπαδόπουλος">
+                        </div>
+                        <div class="form-group">
+                            <label for="vm-health-port">Health Check Port (TCP)</label>
+                            <input type="number" id="vm-health-port" min="0" max="65535" placeholder="π.χ. 22, 80, 443">
                         </div>
                     </div>
 

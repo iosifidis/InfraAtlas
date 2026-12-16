@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"infraatlas/internal/models"
 
@@ -415,6 +416,22 @@ func UpdateVM(v *models.VM) error {
 func PatchVMUpgradeFlags(id int64, osUpgrade int, appUpgrade int) error {
 	query := `UPDATE vms SET os_upgrade = ?, app_upgrade = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
 	_, err := DB.Exec(query, osUpgrade, appUpgrade, id)
+	return err
+}
+
+func UpdateVMHealth(id int64, status string, latencyMs int, checkedAt time.Time) error {
+	_, err := DB.Exec(
+		`UPDATE vms SET health_status = ?, latency_ms = ?, last_check_at = ? WHERE id = ?`,
+		status, latencyMs, checkedAt.UTC(), id,
+	)
+	return err
+}
+
+func UpdateDNSHealth(id int64, status string, checkedAt time.Time) error {
+	_, err := DB.Exec(
+		`UPDATE dns_records SET dns_status = ?, last_check_at = ? WHERE id = ?`,
+		status, checkedAt.UTC(), id,
+	)
 	return err
 }
 

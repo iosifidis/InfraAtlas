@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"infraatlas/internal/database"
 	"infraatlas/internal/models"
+	"infraatlas/internal/services"
 )
 
 func TestHealthEndpoint(t *testing.T) {
@@ -35,5 +38,66 @@ func TestHealthEndpoint(t *testing.T) {
 	HandleHealth(rrDown, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if rrDown.Code != http.StatusServiceUnavailable {
 		t.Errorf("expected 503 Service Unavailable when DB is closed, got %d", rrDown.Code)
+	}
+}
+
+func TestVMHealthCheckAndCheckAllHandlers(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "health-handlers.db")
+	if err := database.InitDB(dbPath); err != nil {
+		t.Fatalf("InitDB failed: %v", err)
+	}
+	t.Cleanup(func() { _ = database.CloseDB() })
+
+	c := &models.Cluster{Name: "HealthCluster"}
+	if err := database.CreateCluster(c); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	vm := &models.VM{
+		ClusterID: c.ID,
+		Name:      "web-health",
+		InUse:     1,
+		URL:       srv.URL,
+	}
+	if err := database.CreateVM(vm); err != nil {
+		t.Fatal(err)
+	}
+
+	hc := services.NewHealthChecker(database.DB, time.Minute)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/vms/{id}/check", handleVMHealthCheck(hc))
+	mux.HandleFunc("POST /api/health/check-all", handleHealthCheckAll(hc))
+
+	// Single VM check
+	rrSingle := httptest.NewRecorder()
+	mux.ServeHTTP(rrSingle, httptest.NewRequest(http.MethodPost, "/api/vms/1/check", nil))
+	if rrSingle.Code != http.StatusOK {
+		t.Fatalf("POST /api/vms/1/check status = %d; body=%s", rrSingle.Code, rrSingle.Body.String())
+	}
+	var updated models.VM
+	if err := json.Unmarshal(rrSingle.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.HealthStatus != "up" || updated.LastCheckAt == nil {
+		t.Errorf("expected health_status=\"up\" and last_check_at set, got %+v", updated)
+	}
+
+	// Check-all sweep
+	rrAll := httptest.NewRecorder()
+	mux.ServeHTTP(rrAll, httptest.NewRequest(http.MethodPost, "/api/health/check-all", nil))
+	if rrAll.Code != http.StatusOK {
+		t.Fatalf("POST /api/health/check-all status = %d; body=%s", rrAll.Code, rrAll.Body.String())
+	}
+	var sweepResp map[string]interface{}
+	if err := json.Unmarshal(rrAll.Body.Bytes(), &sweepResp); err != nil {
+		t.Fatal(err)
+	}
+	if sweepResp["checked_vms"] != float64(1) {
+		t.Errorf("expected checked_vms=1, got %v", sweepResp["checked_vms"])
 	}
 }

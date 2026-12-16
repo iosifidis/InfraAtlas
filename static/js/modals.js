@@ -99,6 +99,7 @@ export function openVMModal(id = null) {
                 document.getElementById('vm-vpn').checked = v.vpn === 1;
                 document.getElementById('vm-backup').value = v.backup || '';
                 document.getElementById('vm-contact').value = v.contact_person || '';
+                document.getElementById('vm-health-port').value = v.health_port || '';
                 document.getElementById('vm-desc').value = v.description || '';
 
                 document.getElementById('vm-in-use').checked = v.in_use === 1;
@@ -191,6 +192,7 @@ export function saveVM(e) {
         ipv6: document.getElementById('vm-ipv6').value.trim(),
         backup: document.getElementById('vm-backup').value.trim(),
         contact_person: document.getElementById('vm-contact').value.trim(),
+        health_port: parseInt(document.getElementById('vm-health-port').value, 10) || 0,
         description: document.getElementById('vm-desc').value.trim(),
 
         in_use: document.getElementById('vm-in-use').checked ? 1 : 0,

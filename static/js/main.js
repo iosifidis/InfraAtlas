@@ -580,6 +580,39 @@ export function triggerBackupNow() {
         .catch(err => showToast('Αποτυχία δημιουργίας backup: ' + err.message, 'error'));
 }
 
+export function checkSingleVM(vmId, btn) {
+    if (btn) btn.disabled = true;
+    apiFetch(apiUrl(`/api/vms/${vmId}/check`), { method: 'POST' })
+        .then(updated => {
+            const label = updated.health_status === 'up'
+                ? `ONLINE (${updated.latency_ms}ms)`
+                : (updated.health_status === 'down' ? 'OFFLINE' : 'N/A');
+            showToast(`${updated.name}: ${label}`, updated.health_status === 'up' ? 'success' : 'info');
+            fetchVMs();
+            fetchStats();
+        })
+        .catch(err => showToast('Αποτυχία ελέγχου VM: ' + err.message, 'error'))
+        .finally(() => {
+            if (btn) btn.disabled = false;
+        });
+}
+
+export function runHealthCheckAll(btn) {
+    if (btn) btn.disabled = true;
+    showToast('Εκτέλεση ελέγχου υγείας σε VMs & DNS...', 'info');
+    apiFetch(apiUrl('/api/health/check-all'), { method: 'POST' })
+        .then(res => {
+            showToast(`Έλεγχος ολοκληρώθηκε (${res.checked_vms} VMs, ${res.checked_dns} DNS)`, 'success');
+            fetchVMs();
+            fetchDNSRecords();
+            fetchStats();
+        })
+        .catch(err => showToast('Αποτυχία ελέγχου υγείας: ' + err.message, 'error'))
+        .finally(() => {
+            if (btn) btn.disabled = false;
+        });
+}
+
 export function restoreBackup() {
     const fileInput = document.getElementById('backup-restore-file');
     if (!fileInput || fileInput.files.length === 0) {
@@ -618,6 +651,7 @@ Object.assign(window, {
     openProfileModal, closeProfileModal, submitProfileUpdate,
     addSoftwareRow, removeSoftwareRow,
     downloadBackup, restoreBackup, fetchBackups, triggerBackupNow,
+    checkSingleVM, runHealthCheckAll,
     toggleSelectAllVMs, updateSelectedVMsCount, syncSelectedVMsWithAnsible, closeAnsibleSyncModal,
     generateAPIToken, copyAPIToken,
     saveSettings, applySettingsToUI, switchTab, linkDNSToVM, sortDNSTable,

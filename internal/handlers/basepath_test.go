@@ -25,7 +25,7 @@ func TestBasePathSubpathAndRootHosting(t *testing.T) {
 	}
 
 	// --- Subpath mode: BASE_PATH="/infraatlas" ---
-	subRouter := NewRouter(infraatlas.StaticFS, "8080", "/infraatlas", nil)
+	subRouter := NewRouter(infraatlas.StaticFS, "8080", "/infraatlas", nil, nil)
 
 	// 1. GET /infraatlas -> 301 redirect to /infraatlas/
 	rrRedirect := httptest.NewRecorder()
@@ -104,7 +104,7 @@ func TestBasePathSubpathAndRootHosting(t *testing.T) {
 	}
 
 	// --- Root mode: BASE_PATH="" ---
-	rootRouter := NewRouter(infraatlas.StaticFS, "8080", "", nil)
+	rootRouter := NewRouter(infraatlas.StaticFS, "8080", "", nil, nil)
 
 	rrRootIndex := httptest.NewRecorder()
 	rootRouter.ServeHTTP(rrRootIndex, httptest.NewRequest(http.MethodGet, "/", nil))
