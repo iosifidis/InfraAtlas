@@ -182,6 +182,7 @@ export function switchTab(tabId) {
         case 'settings':
             pageTitle.textContent = 'Ρυθμίσεις';
             pageDesc.textContent = 'Διαχείριση χωρητικότητας υποδομών και προσαρμογή πεδίων φόρμας.';
+            fetchBackups();
             break;
     }
 }
@@ -531,6 +532,54 @@ export function downloadBackup() {
     window.open(apiUrl('/api/backup'), '_blank');
 }
 
+function formatBytes(bytes) {
+    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function fetchBackups() {
+    const tbody = document.getElementById('backups-list-tbody');
+    if (!tbody) return;
+    apiFetch(apiUrl('/api/backups'))
+        .then(list => {
+            if (!Array.isArray(list) || list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="text-secondary" style="text-align:center;">Δεν υπάρχουν αποθηκευμένα backups.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = list.map(b => {
+                const dateStr = b.created_at ? new Date(b.created_at).toLocaleString('el-GR') : '-';
+                const dlUrl = apiUrl('/api/backups/download/' + encodeURIComponent(b.filename));
+                return `
+                    <tr>
+                        <td><code>${escapeHTML(b.filename)}</code></td>
+                        <td>${escapeHTML(formatBytes(b.size_bytes))}</td>
+                        <td>${escapeHTML(dateStr)}</td>
+                        <td class="actions-col">
+                            <a href="${escapeHTML(dlUrl)}" class="btn btn-outline" style="padding:0.25rem 0.6rem; font-size:0.75rem;">
+                                <i data-lucide="download" style="width:12px;height:12px;"></i>
+                                <span>Λήψη (.db)</span>
+                            </a>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            if (window.lucide) window.lucide.createIcons({ nodes: [tbody] });
+        })
+        .catch(() => {
+            tbody.innerHTML = `<tr><td colspan="4" class="text-secondary" style="text-align:center;">Αδυναμία φόρτωσης λίστας backups.</td></tr>`;
+        });
+}
+
+export function triggerBackupNow() {
+    apiFetch(apiUrl('/api/backups/now'), { method: 'POST' })
+        .then(info => {
+            showToast(`Δημιουργήθηκε backup: ${info.filename}`, 'success');
+            fetchBackups();
+        })
+        .catch(err => showToast('Αποτυχία δημιουργίας backup: ' + err.message, 'error'));
+}
+
 export function restoreBackup() {
     const fileInput = document.getElementById('backup-restore-file');
     if (!fileInput || fileInput.files.length === 0) {
@@ -568,7 +617,7 @@ Object.assign(window, {
     openVMImportModal, closeVMImportModal, submitVMImport,
     openProfileModal, closeProfileModal, submitProfileUpdate,
     addSoftwareRow, removeSoftwareRow,
-    downloadBackup, restoreBackup,
+    downloadBackup, restoreBackup, fetchBackups, triggerBackupNow,
     toggleSelectAllVMs, updateSelectedVMsCount, syncSelectedVMsWithAnsible, closeAnsibleSyncModal,
     generateAPIToken, copyAPIToken,
     saveSettings, applySettingsToUI, switchTab, linkDNSToVM, sortDNSTable,

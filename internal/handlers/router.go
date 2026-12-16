@@ -11,10 +11,11 @@ import (
 	"strings"
 
 	"infraatlas/internal/config"
+	"infraatlas/internal/services"
 )
 
 // NewRouter sets up all public, authenticated, and static routes with BasePath support.
-func NewRouter(staticFS embed.FS, port, basePath string) http.Handler {
+func NewRouter(staticFS embed.FS, port, basePath string, backupMgr *services.BackupManager) http.Handler {
 	startSessionCleanup()
 	PrimeSetupCache()
 
@@ -79,6 +80,9 @@ func NewRouter(staticFS embed.FS, port, basePath string) http.Handler {
 	apiMux.HandleFunc("POST /api/csv/import", handleImportCSV)
 	apiMux.HandleFunc("GET /api/backup", handleBackupDownload)
 	apiMux.HandleFunc("POST /api/backup/restore", handleBackupRestore)
+	apiMux.HandleFunc("GET /api/backups", handleListBackups(backupMgr))
+	apiMux.HandleFunc("POST /api/backups/now", handleBackupNow(backupMgr))
+	apiMux.HandleFunc("GET /api/backups/download/{filename}", handleBackupFileDownload(backupMgr))
 
 	// DNS Records API
 	apiMux.HandleFunc("GET /api/dns", handleDNSRecords)

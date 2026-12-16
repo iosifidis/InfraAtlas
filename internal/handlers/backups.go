@@ -6,11 +6,91 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"infraatlas/internal/database"
+	"infraatlas/internal/services"
 )
+
+// handleListBackups returns JSON metadata for all stored backups.
+func handleListBackups(bm *services.BackupManager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			respondWithError(w, http.StatusMethodNotAllowed, "Method not allowed")
+			return
+		}
+		if bm == nil {
+			respondWithError(w, http.StatusServiceUnavailable, "Backup manager not configured")
+			return
+		}
+		backups, err := bm.ListBackups()
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		respondWithJSON(w, http.StatusOK, backups)
+	}
+}
+
+// handleBackupNow triggers an immediate atomic SQLite backup and returns 201 Created.
+func handleBackupNow(bm *services.BackupManager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			respondWithError(w, http.StatusMethodNotAllowed, "Method not allowed")
+			return
+		}
+		if bm == nil {
+			respondWithError(w, http.StatusServiceUnavailable, "Backup manager not configured")
+			return
+		}
+		info, err := bm.CreateBackup()
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		respondWithJSON(w, http.StatusCreated, info)
+	}
+}
+
+// handleBackupFileDownload serves a validated backup file from BackupDir.
+func handleBackupFileDownload(bm *services.BackupManager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			respondWithError(w, http.StatusMethodNotAllowed, "Method not allowed")
+			return
+		}
+		if bm == nil {
+			respondWithError(w, http.StatusServiceUnavailable, "Backup manager not configured")
+			return
+		}
+
+		rawName := r.PathValue("filename")
+		cleanName := filepath.Base(rawName)
+		if rawName == "" ||
+			cleanName != rawName ||
+			strings.Contains(rawName, "..") ||
+			strings.ContainsAny(rawName, `/\`) ||
+			!strings.HasPrefix(cleanName, "infraatlas-backup-") ||
+			!strings.HasSuffix(cleanName, ".db") {
+			respondWithError(w, http.StatusBadRequest, "Invalid backup filename")
+			return
+		}
+
+		targetPath := filepath.Join(bm.BackupDir(), cleanName)
+		info, err := os.Stat(targetPath)
+		if err != nil || info.IsDir() {
+			respondWithError(w, http.StatusNotFound, "Backup file not found")
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/x-sqlite3")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", cleanName))
+		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		http.ServeFile(w, r, targetPath)
+	}
+}
 
 // handleBackupDownload creates a consistent SQLite snapshot via VACUUM INTO and streams it to the client.
 func handleBackupDownload(w http.ResponseWriter, r *http.Request) {

@@ -905,11 +905,14 @@
                         </div>
                         <hr class="divider">
                         <div style="display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-end; justify-content: space-between;">
-                            <div>
-                                <p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 0.75rem;">Δημιουργία ασφαλούς στιγμιότυπου (snapshot) όλων των δεδομένων:</p>
+                            <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+                                <button type="button" class="btn btn-primary" onclick="triggerBackupNow()">
+                                    <i data-lucide="hard-drive-download"></i>
+                                    <span>Δημιουργία Backup Τώρα</span>
+                                </button>
                                 <button type="button" class="btn btn-success" onclick="downloadBackup()">
                                     <i data-lucide="download"></i>
-                                    <span>Λήψη Backup (.db)</span>
+                                    <span>Άμεση Λήψη Snapshot (.db)</span>
                                 </button>
                             </div>
                             <div style="flex: 1; min-width: 260px; max-width: 480px;">
@@ -921,6 +924,24 @@
                                         <span>Επαναφορά</span>
                                     </button>
                                 </div>
+                            </div>
+                        </div>
+                        <div style="margin-top: 1.5rem;">
+                            <h4 style="margin-bottom: 0.75rem; font-size: 0.95rem;">Αντίγραφα Ασφαλείας Βάσης (SQLite Backups)</h4>
+                            <div class="table-container">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Όνομα Αρχείου</th>
+                                            <th>Μέγεθος</th>
+                                            <th>Ημερομηνία Δημιουργίας</th>
+                                            <th class="actions-col">Ενέργεια</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="backups-list-tbody">
+                                        <tr><td colspan="4" class="text-secondary" style="text-align:center;">Φόρτωση αντιγράφων...</td></tr>
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
                     </div>
