@@ -1,61 +1,35 @@
-package app
+package handlers
 
 import (
 	"embed"
-	"flag"
 	"io/fs"
 	"log"
 	"net/http"
-	"os"
-	"path/filepath"
-	"time"
 )
 
-var currentPort string
-
-// Run initializes the application, sets up routes, embeds static files, and starts the HTTP server.
-func Run(staticFS embed.FS) {
-	dbPath := flag.String("db", "./data/dashboard.db", "Path to SQLite database file")
-	port := flag.String("port", "8080", "Port to listen on")
-	flag.Parse()
-	currentPort = *port
-
-	// Ensure the database directory exists
-	if dbDir := filepath.Dir(*dbPath); dbDir != "." {
-		if err := os.MkdirAll(dbDir, 0755); err != nil {
-			log.Fatalf("Failed to create database directory: %v", err)
-		}
-	}
-
-	// Initialize SQLite Database
-	log.Printf("Initializing database at: %s", *dbPath)
-	if err := InitDB(*dbPath); err != nil {
-		log.Fatalf("Failed to initialize database: %v", err)
-	}
+// NewRouter sets up all public, authenticated, and static routes and starts background session cleanup.
+func NewRouter(staticFS embed.FS, port string) http.Handler {
 	startSessionCleanup()
+	PrimeSetupCache()
 
-	// Prime the setup cache so the first API request skips a DB query.
-	if hasUsers, _ := HasUsers(); hasUsers {
-		setupCompleted.Store(true)
-	}
-
-	// Get sub-filesystem for static files
 	subFS, err := fs.Sub(staticFS, "static")
 	if err != nil {
 		log.Fatalf("Failed to sub-embed static folder: %v", err)
 	}
 	fileServer := http.FileServer(http.FS(subFS))
 
-	// Main Multiplexer
 	mux := http.NewServeMux()
 
-	// Auth Public/Status Endpoints (handled separately to avoid blocking setup)
+	// Public Health Endpoint
+	mux.HandleFunc("GET /health", HandleHealth)
+
+	// Auth Public/Status Endpoints
 	mux.HandleFunc("GET /api/auth/status", handleAuthStatus)
 	mux.HandleFunc("POST /api/auth/setup", handleAuthSetup)
 	mux.HandleFunc("POST /api/auth/login", handleAuthLogin)
 	mux.HandleFunc("POST /api/auth/logout", handleAuthLogout)
 
-	// API Multiplexer (Requires authentication)
+	// Protected API Multiplexer
 	apiMux := http.NewServeMux()
 	apiMux.HandleFunc("GET /api/auth/profile", handleAuthProfile)
 	apiMux.HandleFunc("POST /api/auth/profile", handleAuthProfile)
@@ -80,7 +54,7 @@ func Run(staticFS embed.FS) {
 	// Ansible Integration API (Optional)
 	apiMux.HandleFunc("GET /api/ansible/status", handleAnsibleStatus)
 	apiMux.HandleFunc("GET /api/ansible/inventory", handleAnsibleInventory)
-	apiMux.HandleFunc("POST /api/ansible/sync", handleAnsibleRun)
+	apiMux.HandleFunc("POST /api/ansible/sync", handleAnsibleRun(port))
 	apiMux.HandleFunc("POST /api/settings/token", handleAPITokenGenerate)
 
 	// Stats, Settings, Backup and Export APIs
@@ -99,10 +73,8 @@ func Run(staticFS embed.FS) {
 	apiMux.HandleFunc("PUT /api/dns/{id}", handleDNSRecordDetail)
 	apiMux.HandleFunc("DELETE /api/dns/{id}", handleDNSRecordDetail)
 
-	// Register API router under /api/ using Auth Middleware
 	mux.Handle("/api/", AuthMiddleware(apiMux))
 
-	// File Server for Embedded Static assets with Cache-Control headers
 	noCacheFileServer := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 		w.Header().Set("Pragma", "no-cache")
@@ -111,17 +83,5 @@ func Run(staticFS embed.FS) {
 	})
 	mux.Handle("/", noCacheFileServer)
 
-	srv := &http.Server{
-		Addr:              ":" + *port,
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
-
-	log.Printf("Starting InfraAtlas server on port %s", *port)
-	if err := srv.ListenAndServe(); err != nil {
-		log.Fatalf("Server failed to start: %v", err)
-	}
+	return mux
 }

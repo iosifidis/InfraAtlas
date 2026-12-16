@@ -1,4 +1,4 @@
-package app
+package handlers
 
 import (
 	"database/sql"
@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"infraatlas/internal/database"
 )
 
 // handleBackupDownload creates a consistent SQLite snapshot via VACUUM INTO and streams it to the client.
@@ -17,7 +19,7 @@ func handleBackupDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if currentDBPath == "" || currentDBPath == ":memory:" {
+	if database.CurrentDBPath == "" || database.CurrentDBPath == ":memory:" {
 		respondWithError(w, http.StatusBadRequest, "Backup is not supported for in-memory databases")
 		return
 	}
@@ -29,11 +31,11 @@ func handleBackupDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	tmpPath := tmpFile.Name()
 	_ = tmpFile.Close()
-	_ = os.Remove(tmpPath) // VACUUM INTO requires the destination file not to exist yet
+	_ = os.Remove(tmpPath)
 	defer os.Remove(tmpPath)
 
 	escapedPath := strings.ReplaceAll(tmpPath, "'", "''")
-	if _, err := DB.Exec(fmt.Sprintf("VACUUM INTO '%s';", escapedPath)); err != nil {
+	if _, err := database.DB.Exec(fmt.Sprintf("VACUUM INTO '%s';", escapedPath)); err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Failed to create database snapshot: "+err.Error())
 		return
 	}
@@ -59,7 +61,7 @@ func handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if currentDBPath == "" || currentDBPath == ":memory:" {
+	if database.CurrentDBPath == "" || database.CurrentDBPath == ":memory:" {
 		respondWithError(w, http.StatusBadRequest, "Restore is not supported for in-memory databases")
 		return
 	}
@@ -92,25 +94,23 @@ func handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Close current DB before replacing the file on disk
-	if DB != nil {
-		_ = DB.Close()
-	}
-	_ = os.Remove(currentDBPath + "-wal")
-	_ = os.Remove(currentDBPath + "-shm")
+	dbPath := database.CurrentDBPath
+	_ = database.CloseDB()
+	_ = os.Remove(dbPath + "-wal")
+	_ = os.Remove(dbPath + "-shm")
 
-	if err := copyFile(tmpPath, currentDBPath); err != nil {
-		_ = InitDB(currentDBPath)
+	if err := copyFile(tmpPath, dbPath); err != nil {
+		_ = database.InitDB(dbPath)
 		respondWithError(w, http.StatusInternalServerError, "Failed to replace database file: "+err.Error())
 		return
 	}
 
-	if err := InitDB(currentDBPath); err != nil {
+	if err := database.InitDB(dbPath); err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Failed to re-open restored database: "+err.Error())
 		return
 	}
 
-	hasUsers, _ := HasUsers()
+	hasUsers, _ := database.HasUsers()
 	setupCompleted.Store(hasUsers)
 
 	respondWithJSON(w, http.StatusOK, map[string]string{

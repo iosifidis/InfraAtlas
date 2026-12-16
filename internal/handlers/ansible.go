@@ -1,4 +1,4 @@
-package app
+package handlers
 
 import (
 	"bytes"
@@ -14,19 +14,10 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-)
 
-// VMSyncPayload represents data sent by Ansible (or external scripts) to update a VM.
-type VMSyncPayload struct {
-	Name      string       `json:"name"`
-	IPv4      string       `json:"ipv4"`
-	OS        string       `json:"os"`
-	OSVersion string       `json:"os_version"`
-	CPU       float64      `json:"cpu"`
-	RAM       float64      `json:"ram"`
-	Disk      float64      `json:"disk"`
-	Software  []VMSoftware `json:"software"`
-}
+	"infraatlas/internal/database"
+	"infraatlas/internal/models"
+)
 
 // handleVMSync updates an existing VM's OS, specs, and software versions by name or IPv4.
 func handleVMSync(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +26,7 @@ func handleVMSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var payload VMSyncPayload
+	var payload models.VMSyncPayload
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		respondWithError(w, http.StatusBadRequest, "Invalid request body")
 		return
@@ -47,9 +38,9 @@ func handleVMSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	vm, err := SyncVM(payload)
+	vm, err := database.SyncVM(payload)
 	if err != nil {
-		if errors.Is(err, ErrVMNotFound) {
+		if errors.Is(err, database.ErrVMNotFound) {
 			respondWithError(w, http.StatusNotFound, "Matching VM not found")
 			return
 		}
@@ -67,13 +58,13 @@ func handleAnsibleInventory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	includeAll := r.URL.Query().Get("all") == "1"
-	var filter VMFilter
+	var filter models.VMFilter
 	if !includeAll {
 		one := 1
 		filter.Ansible = &one
 	}
 
-	vms, err := GetVMs(filter)
+	vms, err := database.GetVMs(filter)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -179,7 +170,7 @@ func handleAPITokenGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := "ia_" + hex.EncodeToString(b)
-	if err := SaveSetting("api_token", token); err != nil {
+	if err := database.SaveSetting("api_token", token); err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Failed to save API token")
 		return
 	}
@@ -189,109 +180,110 @@ func handleAPITokenGenerate(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleAnsibleRun executes sync-infraatlas.yml for the selected VM IDs if ansible-playbook is installed.
-func handleAnsibleRun(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		respondWithError(w, http.StatusMethodNotAllowed, "Method not allowed")
-		return
-	}
-
-	binPath, err := exec.LookPath("ansible-playbook")
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Το ansible-playbook δεν είναι εγκατεστημένο σε αυτόν τον server. Χρησιμοποιήστε το playbook ansible/sync-infraatlas.yml από το control node σας με το API Token.")
-		return
-	}
-
-	playbookPath := findPlaybookPath()
-	if playbookPath == "" {
-		respondWithError(w, http.StatusInternalServerError, "Δεν βρέθηκε το playbook ansible/sync-infraatlas.yml")
-		return
-	}
-
-	var req struct {
-		VMIDs []int64 `json:"vm_ids"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.VMIDs) == 0 {
-		respondWithError(w, http.StatusBadRequest, "Επιλέξτε τουλάχιστον ένα VM για συγχρονισμό.")
-		return
-	}
-
-	settings, _ := GetSettings()
-	apiToken := settings["api_token"]
-	if apiToken == "" {
-		b := make([]byte, 24)
-		if _, err := rand.Read(b); err == nil {
-			apiToken = "ia_" + hex.EncodeToString(b)
-			_ = SaveSetting("api_token", apiToken)
+func handleAnsibleRun(port string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			respondWithError(w, http.StatusMethodNotAllowed, "Method not allowed")
+			return
 		}
-	}
 
-	// Build temporary INI inventory for the selected VMs
-	var invBuilder strings.Builder
-	invBuilder.WriteString("[targets]\n")
-	count := 0
-	for _, id := range req.VMIDs {
-		vm, err := GetVM(id)
+		binPath, err := exec.LookPath("ansible-playbook")
 		if err != nil {
-			continue
+			respondWithError(w, http.StatusBadRequest, "Το ansible-playbook δεν είναι εγκατεστημένο σε αυτόν τον server. Χρησιμοποιήστε το playbook ansible/sync-infraatlas.yml από το control node σας με το API Token.")
+			return
 		}
-		targetHost := strings.TrimSpace(vm.IPv4)
-		if targetHost == "" {
-			targetHost = vm.Name
+
+		playbookPath := findPlaybookPath()
+		if playbookPath == "" {
+			respondWithError(w, http.StatusInternalServerError, "Δεν βρέθηκε το playbook ansible/sync-infraatlas.yml")
+			return
 		}
-		invBuilder.WriteString(fmt.Sprintf("%s ansible_host=%s infraatlas_vm_name=%s\n", vm.Name, targetHost, vm.Name))
-		count++
-	}
-	if count == 0 {
-		respondWithError(w, http.StatusNotFound, "Δεν βρέθηκαν έγκυρα VMs.")
-		return
-	}
 
-	invFile, err := os.CreateTemp("", "infraatlas-inv-*.ini")
-	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Failed to create temporary inventory")
-		return
-	}
-	invPath := invFile.Name()
-	_, _ = invFile.WriteString(invBuilder.String())
-	_ = invFile.Close()
-	defer os.Remove(invPath)
+		var req struct {
+			VMIDs []int64 `json:"vm_ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.VMIDs) == 0 {
+			respondWithError(w, http.StatusBadRequest, "Επιλέξτε τουλάχιστον ένα VM για συγχρονισμό.")
+			return
+		}
 
-	localPort := currentPort
-	if localPort == "" {
-		localPort = "8080"
-	}
+		settings, _ := database.GetSettings()
+		apiToken := settings["api_token"]
+		if apiToken == "" {
+			b := make([]byte, 24)
+			if _, err := rand.Read(b); err == nil {
+				apiToken = "ia_" + hex.EncodeToString(b)
+				_ = database.SaveSetting("api_token", apiToken)
+			}
+		}
 
-	args := []string{"-i", invPath, playbookPath, "-e", fmt.Sprintf("infraatlas_url=http://127.0.0.1:%s", localPort), "-e", fmt.Sprintf("infraatlas_token=%s", apiToken)}
-	if sshUser := strings.TrimSpace(settings["ansible_ssh_user"]); sshUser != "" {
-		args = append(args, "-u", sshUser)
-	}
-	if sshKey := strings.TrimSpace(settings["ansible_ssh_key"]); sshKey != "" {
-		args = append(args, "--private-key", sshKey)
-	}
+		var invBuilder strings.Builder
+		invBuilder.WriteString("[targets]\n")
+		count := 0
+		for _, id := range req.VMIDs {
+			vm, err := database.GetVM(id)
+			if err != nil {
+				continue
+			}
+			targetHost := strings.TrimSpace(vm.IPv4)
+			if targetHost == "" {
+				targetHost = vm.Name
+			}
+			invBuilder.WriteString(fmt.Sprintf("%s ansible_host=%s infraatlas_vm_name=%s\n", vm.Name, targetHost, vm.Name))
+			count++
+		}
+		if count == 0 {
+			respondWithError(w, http.StatusNotFound, "Δεν βρέθηκαν έγκυρα VMs.")
+			return
+		}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
-	defer cancel()
+		invFile, err := os.CreateTemp("", "infraatlas-inv-*.ini")
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, "Failed to create temporary inventory")
+			return
+		}
+		invPath := invFile.Name()
+		_, _ = invFile.WriteString(invBuilder.String())
+		_ = invFile.Close()
+		defer os.Remove(invPath)
 
-	cmd := exec.CommandContext(ctx, binPath, args...)
-	var outBuf bytes.Buffer
-	cmd.Stdout = &outBuf
-	cmd.Stderr = &outBuf
-	cmd.Env = append(os.Environ(), "ANSIBLE_HOST_KEY_CHECKING=False")
+		localPort := port
+		if localPort == "" {
+			localPort = "8080"
+		}
 
-	runErr := cmd.Run()
-	output := outBuf.String()
-	if runErr != nil {
+		args := []string{"-i", invPath, playbookPath, "-e", fmt.Sprintf("infraatlas_url=http://127.0.0.1:%s", localPort), "-e", fmt.Sprintf("infraatlas_token=%s", apiToken)}
+		if sshUser := strings.TrimSpace(settings["ansible_ssh_user"]); sshUser != "" {
+			args = append(args, "-u", sshUser)
+		}
+		if sshKey := strings.TrimSpace(settings["ansible_ssh_key"]); sshKey != "" {
+			args = append(args, "--private-key", sshKey)
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+		defer cancel()
+
+		cmd := exec.CommandContext(ctx, binPath, args...)
+		var outBuf bytes.Buffer
+		cmd.Stdout = &outBuf
+		cmd.Stderr = &outBuf
+		cmd.Env = append(os.Environ(), "ANSIBLE_HOST_KEY_CHECKING=False")
+
+		runErr := cmd.Run()
+		output := outBuf.String()
+		if runErr != nil {
+			respondWithJSON(w, http.StatusOK, map[string]interface{}{
+				"success": false,
+				"message": "Η εκτέλεση του Ansible ολοκληρώθηκε με σφάλματα.",
+				"output":  output,
+			})
+			return
+		}
+
 		respondWithJSON(w, http.StatusOK, map[string]interface{}{
-			"success": false,
-			"message": "Η εκτέλεση του Ansible ολοκληρώθηκε με σφάλματα.",
+			"success": true,
+			"message": fmt.Sprintf("Ο συγχρονισμός %d VM(s) με Ansible ολοκληρώθηκε επιτυχώς!", count),
 			"output":  output,
 		})
-		return
 	}
-
-	respondWithJSON(w, http.StatusOK, map[string]interface{}{
-		"success": true,
-		"message": fmt.Sprintf("Ο συγχρονισμός %d VM(s) με Ansible ολοκληρώθηκε επιτυχώς!", count),
-		"output":  output,
-	})
 }

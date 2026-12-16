@@ -1,15 +1,15 @@
-package app
+package handlers
 
 import (
 	"database/sql"
-	"encoding/csv"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
+
+	"infraatlas/internal/database"
+	"infraatlas/internal/models"
 )
 
 func parseIntQueryParam(val string) *int {
@@ -22,13 +22,13 @@ func parseIntQueryParam(val string) *int {
 	return nil
 }
 
-func parseVMFilter(r *http.Request) VMFilter {
+func parseVMFilter(r *http.Request) models.VMFilter {
 	q := r.URL.Query()
 	var clusterID int64
 	if cid := q.Get("cluster_id"); cid != "" {
 		clusterID, _ = strconv.ParseInt(cid, 10, 64)
 	}
-	return VMFilter{
+	return models.VMFilter{
 		ClusterID:   clusterID,
 		InUse:       parseIntQueryParam(q.Get("in_use")),
 		IsImportant: parseIntQueryParam(q.Get("is_important")),
@@ -43,7 +43,7 @@ func parseVMFilter(r *http.Request) VMFilter {
 func handleVMs(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		vms, err := GetVMs(parseVMFilter(r))
+		vms, err := database.GetVMs(parseVMFilter(r))
 		if err != nil {
 			respondWithError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -51,7 +51,7 @@ func handleVMs(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusOK, vms)
 
 	case http.MethodPost:
-		var v VM
+		var v models.VM
 		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
 			respondWithError(w, http.StatusBadRequest, "Invalid request body")
 			return
@@ -61,7 +61,7 @@ func handleVMs(w http.ResponseWriter, r *http.Request) {
 			respondWithError(w, http.StatusBadRequest, "VM name and Cluster ID are required")
 			return
 		}
-		if err := CreateVM(&v); err != nil {
+		if err := database.CreateVM(&v); err != nil {
 			respondWithError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -83,7 +83,7 @@ func handleVMDetail(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
-		v, err := GetVM(id)
+		v, err := database.GetVM(id)
 		if err != nil {
 			respondWithError(w, http.StatusNotFound, "VM not found")
 			return
@@ -91,7 +91,7 @@ func handleVMDetail(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusOK, v)
 
 	case http.MethodPut:
-		var v VM
+		var v models.VM
 		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
 			respondWithError(w, http.StatusBadRequest, "Invalid request body")
 			return
@@ -102,7 +102,7 @@ func handleVMDetail(w http.ResponseWriter, r *http.Request) {
 			respondWithError(w, http.StatusBadRequest, "VM name and Cluster ID are required")
 			return
 		}
-		if err := UpdateVM(&v); err != nil {
+		if err := database.UpdateVM(&v); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				respondWithError(w, http.StatusNotFound, "VM not found")
 				return
@@ -121,7 +121,7 @@ func handleVMDetail(w http.ResponseWriter, r *http.Request) {
 			respondWithError(w, http.StatusBadRequest, "Invalid request body")
 			return
 		}
-		current, err := GetVM(id)
+		current, err := database.GetVM(id)
 		if err != nil {
 			respondWithError(w, http.StatusNotFound, "VM not found")
 			return
@@ -134,7 +134,7 @@ func handleVMDetail(w http.ResponseWriter, r *http.Request) {
 		if patch.AppUpgrade != nil {
 			appUpgrade = *patch.AppUpgrade
 		}
-		if err := PatchVMUpgradeFlags(id, osUpgrade, appUpgrade); err != nil {
+		if err := database.PatchVMUpgradeFlags(id, osUpgrade, appUpgrade); err != nil {
 			respondWithError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -143,7 +143,7 @@ func handleVMDetail(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusOK, current)
 
 	case http.MethodDelete:
-		if err := DeleteVM(id); err != nil {
+		if err := database.DeleteVM(id); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				respondWithError(w, http.StatusNotFound, "VM not found")
 				return
@@ -156,75 +156,4 @@ func handleVMDetail(w http.ResponseWriter, r *http.Request) {
 	default:
 		respondWithError(w, http.StatusMethodNotAllowed, "Method not allowed")
 	}
-}
-
-// handleExportCSV exports VMs filtered list as UTF-8 BOM CSV.
-func handleExportCSV(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		respondWithError(w, http.StatusMethodNotAllowed, "Method not allowed")
-		return
-	}
-
-	vms, err := GetVMs(parseVMFilter(r))
-	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=vms-report-%s.csv", time.Now().Format("2006-01-02")))
-
-	if _, err := w.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Failed to write response")
-		return
-	}
-
-	cw := csv.NewWriter(w)
-	cw.Comma = ';'
-
-	headers := []string{
-		"Όνομα VM", "Cluster", "URL", "Σε Χρήση", "Σημαντικό", "Χρήση από Εμάς",
-		"Ansible", "Docker", "CPU", "RAM", "Δίσκος", "Extra Δίσκος", "IPv4", "IPv6",
-		"VPN", "Backup", "Monitored", "Αναβάθμιση OS", "Αναβάθμιση App", "OS", "OS Version", "Λογισμικό / Εκδόσεις", "Υπεύθυνος Επικοινωνίας", "Περιγραφή",
-	}
-	_ = cw.Write(headers)
-
-	for _, v := range vms {
-		var swParts []string
-		for _, s := range v.Software {
-			if s.Version != "" {
-				swParts = append(swParts, fmt.Sprintf("%s %s", s.Name, s.Version))
-			} else {
-				swParts = append(swParts, s.Name)
-			}
-		}
-		row := []string{
-			v.Name,
-			v.ClusterName,
-			v.URL,
-			boolToGreek(v.InUse),
-			boolToGreek(v.IsImportant),
-			boolToGreek(v.UsedByUs),
-			boolToGreek(v.Ansible),
-			boolToGreek(v.Docker),
-			fmt.Sprintf("%.1f", v.CPU),
-			fmt.Sprintf("%.1f", v.RAM),
-			fmt.Sprintf("%.1f", v.Disk),
-			fmt.Sprintf("%.1f", v.ExtraDisk),
-			v.IPv4,
-			v.IPv6,
-			boolToGreek(v.VPN),
-			v.Backup,
-			boolToGreek(v.Monitored),
-			boolToGreek(v.OSUpgrade),
-			boolToGreek(v.AppUpgrade),
-			v.OS,
-			v.OSVersion,
-			strings.Join(swParts, ", "),
-			v.ContactPerson,
-			v.Description,
-		}
-		_ = cw.Write(row)
-	}
-	cw.Flush()
 }

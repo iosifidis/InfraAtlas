@@ -1,4 +1,4 @@
-package app
+package handlers
 
 import (
 	"database/sql"
@@ -7,13 +7,16 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"infraatlas/internal/database"
+	"infraatlas/internal/models"
 )
 
 // handleClusters manages listing and creating Clusters.
 func handleClusters(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		clusters, err := GetClusters()
+		clusters, err := database.GetClusters()
 		if err != nil {
 			respondWithError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -21,7 +24,7 @@ func handleClusters(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusOK, clusters)
 
 	case http.MethodPost:
-		var c Cluster
+		var c models.Cluster
 		if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
 			respondWithError(w, http.StatusBadRequest, "Invalid request body")
 			return
@@ -31,7 +34,7 @@ func handleClusters(w http.ResponseWriter, r *http.Request) {
 			respondWithError(w, http.StatusBadRequest, "Cluster name is required")
 			return
 		}
-		if err := CreateCluster(&c); err != nil {
+		if err := database.CreateCluster(&c); err != nil {
 			respondWithError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -53,7 +56,7 @@ func handleClusterDetail(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
-		c, err := GetCluster(id)
+		c, err := database.GetCluster(id)
 		if err != nil {
 			respondWithError(w, http.StatusNotFound, "Cluster not found")
 			return
@@ -61,7 +64,7 @@ func handleClusterDetail(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusOK, c)
 
 	case http.MethodPut:
-		var c Cluster
+		var c models.Cluster
 		if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
 			respondWithError(w, http.StatusBadRequest, "Invalid request body")
 			return
@@ -72,7 +75,7 @@ func handleClusterDetail(w http.ResponseWriter, r *http.Request) {
 			respondWithError(w, http.StatusBadRequest, "Cluster name is required")
 			return
 		}
-		if err := UpdateCluster(&c); err != nil {
+		if err := database.UpdateCluster(&c); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				respondWithError(w, http.StatusNotFound, "Cluster not found")
 				return
@@ -83,7 +86,7 @@ func handleClusterDetail(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusOK, c)
 
 	case http.MethodDelete:
-		if err := DeleteCluster(id); err != nil {
+		if err := database.DeleteCluster(id); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				respondWithError(w, http.StatusNotFound, "Cluster not found")
 				return

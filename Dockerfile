@@ -11,7 +11,7 @@ RUN go mod download
 COPY . .
 
 # Compile a static binary without CGO dependency
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o infraatlas .
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o infraatlas ./cmd/infraatlas
 
 # Stage 2: Create a minimal production image
 FROM alpine:latest

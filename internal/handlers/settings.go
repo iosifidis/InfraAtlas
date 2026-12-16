@@ -1,8 +1,11 @@
-package app
+package handlers
 
 import (
 	"encoding/json"
 	"net/http"
+
+	"infraatlas/internal/database"
+	"infraatlas/internal/models"
 )
 
 // handleStats calculates dashboard metrics and cluster resource distribution.
@@ -12,34 +15,23 @@ func handleStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clusters, err := GetClusters()
+	clusters, err := database.GetClusters()
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	vms, err := GetVMs(VMFilter{})
+	vms, err := database.GetVMs(models.VMFilter{})
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	dnsRecords, _ := GetDNSRecords("", "")
+	dnsRecords, _ := database.GetDNSRecords("", "")
 
-	var totalCPU float64
-	var totalRAM float64
-	var totalDisk float64
-	var totalExtraDisk float64
-	var totalVMs int
-	var inUseVMs int
-	var importantVMs int
-	var usedByUsVMs int
-	var monitoredVMs int
-	var ansibleVMs int
-	var dockerVMs int
-	var vpnVMs int
-	var osUpgradeVMs int
-	var appUpgradeVMs int
+	var totalCPU, totalRAM, totalDisk, totalExtraDisk float64
+	var totalVMs, inUseVMs, importantVMs, usedByUsVMs, monitoredVMs int
+	var ansibleVMs, dockerVMs, vpnVMs, osUpgradeVMs, appUpgradeVMs int
 
 	clusterStats := make(map[int64]map[string]interface{})
 	for _, c := range clusters {
@@ -140,7 +132,7 @@ func handleStats(w http.ResponseWriter, r *http.Request) {
 func handleSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		settings, err := GetSettings()
+		settings, err := database.GetSettings()
 		if err != nil {
 			respondWithError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -155,7 +147,7 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 
 		for k, v := range req {
-			if err := SaveSetting(k, v); err != nil {
+			if err := database.SaveSetting(k, v); err != nil {
 				respondWithError(w, http.StatusInternalServerError, err.Error())
 				return
 			}

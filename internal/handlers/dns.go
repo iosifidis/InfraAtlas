@@ -1,4 +1,4 @@
-package app
+package handlers
 
 import (
 	"bufio"
@@ -10,6 +10,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"infraatlas/internal/database"
+	"infraatlas/internal/models"
 )
 
 // handleDNSRecords manages listing and creating DNS records.
@@ -20,7 +23,7 @@ func handleDNSRecords(w http.ResponseWriter, r *http.Request) {
 		search := strings.TrimSpace(q.Get("search"))
 		recType := strings.TrimSpace(q.Get("type"))
 
-		records, err := GetDNSRecords(search, recType)
+		records, err := database.GetDNSRecords(search, recType)
 		if err != nil {
 			respondWithError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -28,7 +31,7 @@ func handleDNSRecords(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusOK, records)
 
 	case http.MethodPost:
-		var rec DNSRecord
+		var rec models.DNSRecord
 		if err := json.NewDecoder(r.Body).Decode(&rec); err != nil {
 			respondWithError(w, http.StatusBadRequest, "Invalid request body")
 			return
@@ -45,7 +48,7 @@ func handleDNSRecords(w http.ResponseWriter, r *http.Request) {
 			rec.TTL = 86400
 		}
 
-		if err := CreateDNSRecord(&rec); err != nil {
+		if err := database.CreateDNSRecord(&rec); err != nil {
 			respondWithError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -67,7 +70,7 @@ func handleDNSRecordDetail(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
-		rec, err := GetDNSRecord(id)
+		rec, err := database.GetDNSRecord(id)
 		if err != nil {
 			respondWithError(w, http.StatusNotFound, "DNS Record not found")
 			return
@@ -75,7 +78,7 @@ func handleDNSRecordDetail(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusOK, rec)
 
 	case http.MethodPut:
-		var rec DNSRecord
+		var rec models.DNSRecord
 		if err := json.NewDecoder(r.Body).Decode(&rec); err != nil {
 			respondWithError(w, http.StatusBadRequest, "Invalid request body")
 			return
@@ -93,7 +96,7 @@ func handleDNSRecordDetail(w http.ResponseWriter, r *http.Request) {
 			rec.TTL = 86400
 		}
 
-		if err := UpdateDNSRecord(&rec); err != nil {
+		if err := database.UpdateDNSRecord(&rec); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				respondWithError(w, http.StatusNotFound, "DNS Record not found")
 				return
@@ -104,7 +107,7 @@ func handleDNSRecordDetail(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusOK, rec)
 
 	case http.MethodDelete:
-		if err := DeleteDNSRecord(id); err != nil {
+		if err := database.DeleteDNSRecord(id); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				respondWithError(w, http.StatusNotFound, "DNS Record not found")
 				return
@@ -158,7 +161,7 @@ func handleDNSImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	inserted, updated, err := BulkUpsertDNSRecords(parsedRecords)
+	inserted, updated, err := database.BulkUpsertDNSRecords(parsedRecords)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("Error saving DNS records: %v", err))
 		return
@@ -172,9 +175,9 @@ func handleDNSImport(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// parseZoneFile extracts A and CNAME records from BIND zone file content
-func parseZoneFile(content string) []DNSRecord {
-	var records []DNSRecord
+// parseZoneFile extracts A and CNAME records from BIND zone file content.
+func parseZoneFile(content string) []models.DNSRecord {
+	var records []models.DNSRecord
 	scanner := bufio.NewScanner(strings.NewReader(content))
 
 	for scanner.Scan() {
@@ -219,7 +222,7 @@ func parseZoneFile(content string) []DNSRecord {
 		}
 
 		if name != "" && value != "" {
-			records = append(records, DNSRecord{
+			records = append(records, models.DNSRecord{
 				Name:  name,
 				Type:  recType,
 				Value: value,

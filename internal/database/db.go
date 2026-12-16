@@ -1,294 +1,81 @@
-package app
+package database
 
 import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
-	"time"
+
+	"infraatlas/internal/models"
 
 	_ "modernc.org/sqlite"
 )
 
-var ErrVMNotFound = errors.New("vm not found")
-
 var (
 	DB            *sql.DB
-	currentDBPath string
+	CurrentDBPath string
+	ErrVMNotFound = errors.New("vm not found")
 )
 
-// Models
-type Cluster struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	VMCount     int       `json:"vm_count"`
-}
-
-type VM struct {
-	ID              int64     `json:"id"`
-	ClusterID       int64     `json:"cluster_id"`
-	ClusterName     string    `json:"cluster_name,omitempty"`
-	Name            string    `json:"name"`
-	DefaultPassword string    `json:"default_password"`
-	URL             string    `json:"url"`
-	InUse           int       `json:"in_use"`       // 0 or 1
-	IsImportant     int       `json:"is_important"` // 0 or 1
-	UsedByUs        int       `json:"used_by_us"`   // 0 or 1
-	Ansible         int       `json:"ansible"`      // 0 or 1
-	Docker          int       `json:"docker"`       // 0 or 1
-	CPU             float64   `json:"cpu"`
-	RAM             float64   `json:"ram"`
-	Disk            float64   `json:"disk"`
-	ExtraDisk       float64   `json:"extra_disk"`
-	IPv4            string    `json:"ipv4"`
-	IPv6            string    `json:"ipv6"`
-	VPN             int       `json:"vpn"`         // 0 or 1
-	Backup          string    `json:"backup"`
-	Monitored       int       `json:"monitored"`   // 0 or 1
-	OSUpgrade       int       `json:"os_upgrade"`  // 0 or 1
-	AppUpgrade      int       `json:"app_upgrade"` // 0 or 1
-	OS              string    `json:"os"`
-	OSVersion       string    `json:"os_version"`
-	ContactPerson   string       `json:"contact_person"`
-	Description     string       `json:"description"`
-	Software        []VMSoftware `json:"software"`
-	CreatedAt       time.Time    `json:"created_at"`
-	UpdatedAt       time.Time    `json:"updated_at"`
-}
-
-type VMSoftware struct {
-	ID      int64  `json:"id"`
-	VMID    int64  `json:"vm_id"`
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	Notes   string `json:"notes,omitempty"`
-}
-
-type User struct {
-	ID           int64     `json:"id"`
-	Username     string    `json:"username"`
-	PasswordHash string    `json:"-"`
-	CreatedAt    time.Time `json:"created_at"`
-}
-
-type DNSRecord struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"`        // hostname / domain (e.g. web.ellak.gr.)
-	Type        string    `json:"type"`        // A or CNAME
-	Value       string    `json:"value"`       // IP for A, target for CNAME
-	TTL         int       `json:"ttl"`
-	Description string    `json:"description"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-}
-
-// InitDB opens the database and runs migrations
+// InitDB opens the SQLite database, configures PRAGMAs, and runs versioned migrations.
 func InitDB(dbPath string) error {
+	if dbPath != ":memory:" && !strings.HasPrefix(dbPath, "file:") {
+		if dir := filepath.Dir(dbPath); dir != "" && dir != "." {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				return fmt.Errorf("failed to create database directory: %w", err)
+			}
+		}
+	}
+
 	var err error
-	currentDBPath = dbPath
+	CurrentDBPath = dbPath
 	DB, err = sql.Open("sqlite", dbPath)
 	if err != nil {
 		return fmt.Errorf("failed to open database: %w", err)
 	}
 
-	// Set connection limits
+	// Single open connection avoids SQLITE_BUSY locking issues in pure-Go SQLite.
 	DB.SetMaxOpenConns(1)
 
 	if err = DB.Ping(); err != nil {
 		return fmt.Errorf("failed to ping database: %w", err)
 	}
 
-	if err = migrate(); err != nil {
+	pragmas := []string{
+		"PRAGMA journal_mode = WAL;",
+		"PRAGMA busy_timeout = 5000;",
+		"PRAGMA foreign_keys = ON;",
+		"PRAGMA synchronous = NORMAL;",
+	}
+	for _, p := range pragmas {
+		if _, err := DB.Exec(p); err != nil {
+			return fmt.Errorf("failed to set pragma %q: %w", p, err)
+		}
+	}
+
+	if err = Migrate(DB); err != nil {
 		return fmt.Errorf("failed migrations: %w", err)
 	}
 
 	return nil
 }
 
-func migrate() error {
-	// Enable foreign keys, WAL mode, and busy timeout for concurrent safety
-	_, _ = DB.Exec("PRAGMA foreign_keys = ON;")
-	_, _ = DB.Exec("PRAGMA journal_mode = WAL;")
-	_, _ = DB.Exec("PRAGMA busy_timeout = 5000;")
-
-	schema := []string{
-		`CREATE TABLE IF NOT EXISTS clusters (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL UNIQUE,
-			description TEXT,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		);`,
-		`CREATE TABLE IF NOT EXISTS vms (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			cluster_id INTEGER NOT NULL,
-			name TEXT NOT NULL,
-			default_password TEXT,
-			url TEXT,
-			in_use INTEGER DEFAULT 1,
-			is_important INTEGER DEFAULT 0,
-			used_by_us INTEGER DEFAULT 1,
-			ansible INTEGER DEFAULT 0,
-			docker INTEGER DEFAULT 0,
-			cpu REAL DEFAULT 0,
-			ram REAL DEFAULT 0,
-			disk REAL DEFAULT 0,
-			extra_disk REAL DEFAULT 0,
-			ipv4 TEXT,
-			ipv6 TEXT,
-			vpn INTEGER DEFAULT 0,
-			backup TEXT,
-			monitored INTEGER DEFAULT 0,
-			os_upgrade INTEGER DEFAULT 0,
-			app_upgrade INTEGER DEFAULT 0,
-			os TEXT,
-			os_version TEXT,
-			contact_person TEXT,
-			description TEXT,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (cluster_id) REFERENCES clusters(id) ON DELETE CASCADE
-		);`,
-		`CREATE TABLE IF NOT EXISTS users (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			username TEXT NOT NULL UNIQUE,
-			password_hash TEXT NOT NULL,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		);`,
-		`CREATE TABLE IF NOT EXISTS settings (
-			key TEXT PRIMARY KEY,
-			value TEXT
-		);`,
-		`CREATE TABLE IF NOT EXISTS dns_records (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL,
-			type TEXT NOT NULL CHECK(type IN ('A','CNAME')),
-			value TEXT NOT NULL,
-			ttl INTEGER DEFAULT 86400,
-			description TEXT,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		);`,
-		`CREATE UNIQUE INDEX IF NOT EXISTS idx_dns_name_type ON dns_records(name, type);`,
-		`CREATE INDEX IF NOT EXISTS idx_vms_cluster_id ON vms(cluster_id);`,
-		`CREATE INDEX IF NOT EXISTS idx_vms_in_use ON vms(in_use);`,
-		`CREATE INDEX IF NOT EXISTS idx_vms_is_important ON vms(is_important);`,
-		`CREATE INDEX IF NOT EXISTS idx_vms_ipv4 ON vms(ipv4);`,
-		`CREATE TABLE IF NOT EXISTS vm_software (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			vm_id INTEGER NOT NULL,
-			name TEXT NOT NULL,
-			version TEXT NOT NULL DEFAULT '',
-			notes TEXT DEFAULT '',
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (vm_id) REFERENCES vms(id) ON DELETE CASCADE
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_vm_software_vm_id ON vm_software(vm_id);`,
+// CloseDB checkpoints the WAL journal and closes the database connection cleanly.
+func CloseDB() error {
+	if DB == nil {
+		return nil
 	}
-
-	for _, q := range schema {
-		_, err := DB.Exec(q)
-		if err != nil {
-			return err
-		}
-	}
-
-	// Auto-migrations for new columns on existing database files
-	if err := ensureVMColumns(); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func hasColumn(table, col string) (bool, error) {
-	rows, err := DB.Query(fmt.Sprintf("PRAGMA table_info(%s);", table))
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var cid int
-		var name, ctype string
-		var notnull int
-		var dflt sql.NullString
-		var pk int
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			return false, err
-		}
-		if strings.EqualFold(name, col) {
-			return true, nil
-		}
-	}
-	return false, rows.Err()
-}
-
-func getColumnType(table, col string) (string, error) {
-	rows, err := DB.Query(fmt.Sprintf("PRAGMA table_info(%s);", table))
-	if err != nil {
-		return "", err
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var cid int
-		var name, ctype string
-		var notnull int
-		var dflt sql.NullString
-		var pk int
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			return "", err
-		}
-		if strings.EqualFold(name, col) {
-			return strings.ToUpper(ctype), nil
-		}
-	}
-	return "", rows.Err()
-}
-
-func ensureVMColumns() error {
-	for _, col := range []string{"os_upgrade", "app_upgrade", "ansible", "docker"} {
-		exists, err := hasColumn("vms", col)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			if _, err := DB.Exec(fmt.Sprintf("ALTER TABLE vms ADD COLUMN %s INTEGER DEFAULT 0;", col)); err != nil {
-				return err
-			}
-		}
-	}
-
-	// Migration: fix vpn column TEXT → INTEGER (SQLite RENAME COLUMN: v3.25+)
-	vpnType, err := getColumnType("vms", "vpn")
-	if err != nil {
-		return err
-	}
-	if vpnType == "TEXT" {
-		if _, err := DB.Exec(`ALTER TABLE vms RENAME COLUMN vpn TO vpn_legacy;`); err != nil {
-			return err
-		}
-		if _, err := DB.Exec(`ALTER TABLE vms ADD COLUMN vpn INTEGER DEFAULT 0;`); err != nil {
-			return err
-		}
-		if _, err := DB.Exec(`UPDATE vms SET vpn = 1
-			WHERE LOWER(COALESCE(vpn_legacy,'')) IN ('1','true','yes','nai','ναι')
-			   OR LOWER(COALESCE(vpn_legacy,'')) LIKE '%vpn%'
-			   OR LOWER(COALESCE(vpn_legacy,'')) LIKE '%client%';`); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	_, _ = DB.Exec("PRAGMA wal_checkpoint(TRUNCATE);")
+	err := DB.Close()
+	DB = nil
+	return err
 }
 
 // --- Clusters CRUD ---
 
-func GetClusters() ([]Cluster, error) {
+func GetClusters() ([]models.Cluster, error) {
 	query := `
 		SELECT c.id, c.name, c.description, c.created_at, c.updated_at, COUNT(v.id) as vm_count
 		FROM clusters c
@@ -302,9 +89,9 @@ func GetClusters() ([]Cluster, error) {
 	}
 	defer rows.Close()
 
-	var clusters []Cluster
+	var clusters []models.Cluster
 	for rows.Next() {
-		var c Cluster
+		var c models.Cluster
 		var desc sql.NullString
 		err := rows.Scan(&c.ID, &c.Name, &desc, &c.CreatedAt, &c.UpdatedAt, &c.VMCount)
 		if err != nil {
@@ -319,8 +106,8 @@ func GetClusters() ([]Cluster, error) {
 	return clusters, nil
 }
 
-func GetCluster(id int64) (Cluster, error) {
-	var c Cluster
+func GetCluster(id int64) (models.Cluster, error) {
+	var c models.Cluster
 	var desc sql.NullString
 	query := `
 		SELECT c.id, c.name, c.description, c.created_at, c.updated_at, COUNT(v.id) as vm_count
@@ -337,7 +124,7 @@ func GetCluster(id int64) (Cluster, error) {
 	return c, nil
 }
 
-func CreateCluster(c *Cluster) error {
+func CreateCluster(c *models.Cluster) error {
 	query := `INSERT INTO clusters (name, description, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)`
 	res, err := DB.Exec(query, c.Name, c.Description)
 	if err != nil {
@@ -347,7 +134,7 @@ func CreateCluster(c *Cluster) error {
 	return err
 }
 
-func UpdateCluster(c *Cluster) error {
+func UpdateCluster(c *models.Cluster) error {
 	query := `UPDATE clusters SET name = ?, description = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
 	res, err := DB.Exec(query, c.Name, c.Description, c.ID)
 	if err != nil {
@@ -373,34 +160,26 @@ func DeleteCluster(id int64) error {
 
 // --- VMs CRUD ---
 
-// VMFilter specifies optional filters for querying VMs.
-type VMFilter struct {
-	ClusterID   int64
-	InUse       *int
-	IsImportant *int
-	Monitored   *int
-	Ansible     *int
-	Docker      *int
-	Search      string
-}
-
 const vmSelectColumns = `
 		SELECT v.id, v.cluster_id, c.name as cluster_name, v.name, v.default_password, v.url, 
-		       v.in_use, v.is_important, v.used_by_us, v.ansible, v.docker, v.cpu, v.ram, v.disk, v.extra_disk, 
+		       v.in_use, v.is_important, v.used_by_us, v.is_internal, v.ansible, v.docker, v.cpu, v.ram, v.disk, v.extra_disk, 
 		       v.ipv4, v.ipv6, v.vpn, v.backup, v.monitored, v.os_upgrade, v.app_upgrade, v.os, v.os_version, 
-		       v.contact_person, v.description, v.created_at, v.updated_at
+		       v.contact_person, v.description, v.health_port, v.health_status, v.last_check_at, v.latency_ms,
+		       v.created_at, v.updated_at
 		FROM vms v
 		JOIN clusters c ON v.cluster_id = c.id`
 
-func scanVM(scanner interface{ Scan(...any) error }) (VM, error) {
-	var v VM
-	var pass, url, ipv4, ipv6, backup, os, osVer, contact, desc sql.NullString
-	var vpn sql.NullInt64
+func scanVM(scanner interface{ Scan(...any) error }) (models.VM, error) {
+	var v models.VM
+	var pass, url, ipv4, ipv6, backup, osName, osVer, contact, desc, healthStatus sql.NullString
+	var vpn, healthPort, latencyMs sql.NullInt64
+	var lastCheck sql.NullTime
 	err := scanner.Scan(
 		&v.ID, &v.ClusterID, &v.ClusterName, &v.Name, &pass, &url,
-		&v.InUse, &v.IsImportant, &v.UsedByUs, &v.Ansible, &v.Docker, &v.CPU, &v.RAM, &v.Disk, &v.ExtraDisk,
-		&ipv4, &ipv6, &vpn, &backup, &v.Monitored, &v.OSUpgrade, &v.AppUpgrade, &os, &osVer,
-		&contact, &desc, &v.CreatedAt, &v.UpdatedAt,
+		&v.InUse, &v.IsImportant, &v.UsedByUs, &v.IsInternal, &v.Ansible, &v.Docker, &v.CPU, &v.RAM, &v.Disk, &v.ExtraDisk,
+		&ipv4, &ipv6, &vpn, &backup, &v.Monitored, &v.OSUpgrade, &v.AppUpgrade, &osName, &osVer,
+		&contact, &desc, &healthPort, &healthStatus, &lastCheck, &latencyMs,
+		&v.CreatedAt, &v.UpdatedAt,
 	)
 	if err != nil {
 		return v, err
@@ -411,14 +190,24 @@ func scanVM(scanner interface{ Scan(...any) error }) (VM, error) {
 	v.IPv6 = ipv6.String
 	v.VPN = int(vpn.Int64)
 	v.Backup = backup.String
-	v.OS = os.String
+	v.OS = osName.String
 	v.OSVersion = osVer.String
 	v.ContactPerson = contact.String
 	v.Description = desc.String
+	v.HealthPort = int(healthPort.Int64)
+	v.HealthStatus = healthStatus.String
+	if v.HealthStatus == "" {
+		v.HealthStatus = "unknown"
+	}
+	if lastCheck.Valid {
+		t := lastCheck.Time
+		v.LastCheckAt = &t
+	}
+	v.LatencyMs = int(latencyMs.Int64)
 	return v, nil
 }
 
-func GetVMs(f VMFilter) ([]VM, error) {
+func GetVMs(f models.VMFilter) ([]models.VM, error) {
 	query := vmSelectColumns + "\n\t\tWHERE 1=1\n\t"
 	var args []interface{}
 
@@ -461,13 +250,13 @@ func GetVMs(f VMFilter) ([]VM, error) {
 	}
 	defer rows.Close()
 
-	var vms []VM
+	var vms []models.VM
 	for rows.Next() {
 		v, err := scanVM(rows)
 		if err != nil {
 			return nil, err
 		}
-		v.Software = []VMSoftware{}
+		v.Software = []models.VMSoftware{}
 		vms = append(vms, v)
 	}
 	if err := rows.Err(); err != nil {
@@ -488,16 +277,16 @@ func GetVMs(f VMFilter) ([]VM, error) {
 	return vms, nil
 }
 
-func getAllVMSoftware() (map[int64][]VMSoftware, error) {
+func getAllVMSoftware() (map[int64][]models.VMSoftware, error) {
 	rows, err := DB.Query(`SELECT id, vm_id, name, version, notes FROM vm_software ORDER BY name ASC, id ASC`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	result := make(map[int64][]VMSoftware)
+	result := make(map[int64][]models.VMSoftware)
 	for rows.Next() {
-		var s VMSoftware
+		var s models.VMSoftware
 		var notes sql.NullString
 		if err := rows.Scan(&s.ID, &s.VMID, &s.Name, &s.Version, &notes); err != nil {
 			return nil, err
@@ -508,16 +297,16 @@ func getAllVMSoftware() (map[int64][]VMSoftware, error) {
 	return result, rows.Err()
 }
 
-func getVMSoftware(vmID int64) ([]VMSoftware, error) {
+func getVMSoftware(vmID int64) ([]models.VMSoftware, error) {
 	rows, err := DB.Query(`SELECT id, vm_id, name, version, notes FROM vm_software WHERE vm_id = ? ORDER BY name ASC, id ASC`, vmID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	items := []VMSoftware{}
+	items := []models.VMSoftware{}
 	for rows.Next() {
-		var s VMSoftware
+		var s models.VMSoftware
 		var notes sql.NullString
 		if err := rows.Scan(&s.ID, &s.VMID, &s.Name, &s.Version, &notes); err != nil {
 			return nil, err
@@ -528,7 +317,7 @@ func getVMSoftware(vmID int64) ([]VMSoftware, error) {
 	return items, rows.Err()
 }
 
-func GetVM(id int64) (VM, error) {
+func GetVM(id int64) (models.VM, error) {
 	v, err := scanVM(DB.QueryRow(vmSelectColumns+" WHERE v.id = ?", id))
 	if err != nil {
 		return v, err
@@ -541,7 +330,7 @@ func GetVM(id int64) (VM, error) {
 	return v, nil
 }
 
-func replaceVMSoftwareTx(tx *sql.Tx, vmID int64, items []VMSoftware) error {
+func replaceVMSoftwareTx(tx *sql.Tx, vmID int64, items []models.VMSoftware) error {
 	if _, err := tx.Exec(`DELETE FROM vm_software WHERE vm_id = ?`, vmID); err != nil {
 		return err
 	}
@@ -560,7 +349,7 @@ func replaceVMSoftwareTx(tx *sql.Tx, vmID int64, items []VMSoftware) error {
 	return nil
 }
 
-func CreateVM(v *VM) error {
+func CreateVM(v *models.VM) error {
 	tx, err := DB.Begin()
 	if err != nil {
 		return err
@@ -569,15 +358,15 @@ func CreateVM(v *VM) error {
 
 	query := `
 		INSERT INTO vms (
-			cluster_id, name, default_password, url, in_use, is_important, used_by_us, ansible, docker,
+			cluster_id, name, default_password, url, in_use, is_important, used_by_us, is_internal, ansible, docker,
 			cpu, ram, disk, extra_disk, ipv4, ipv6, vpn, backup, monitored, os_upgrade, app_upgrade,
-			os, os_version, contact_person, description, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+			os, os_version, contact_person, description, health_port, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 	`
 	res, err := tx.Exec(query,
-		v.ClusterID, v.Name, v.DefaultPassword, v.URL, v.InUse, v.IsImportant, v.UsedByUs, v.Ansible, v.Docker,
+		v.ClusterID, v.Name, v.DefaultPassword, v.URL, v.InUse, v.IsImportant, v.UsedByUs, v.IsInternal, v.Ansible, v.Docker,
 		v.CPU, v.RAM, v.Disk, v.ExtraDisk, v.IPv4, v.IPv6, v.VPN, v.Backup, v.Monitored, v.OSUpgrade, v.AppUpgrade,
-		v.OS, v.OSVersion, v.ContactPerson, v.Description,
+		v.OS, v.OSVersion, v.ContactPerson, v.Description, v.HealthPort,
 	)
 	if err != nil {
 		return err
@@ -592,7 +381,7 @@ func CreateVM(v *VM) error {
 	return tx.Commit()
 }
 
-func UpdateVM(v *VM) error {
+func UpdateVM(v *models.VM) error {
 	tx, err := DB.Begin()
 	if err != nil {
 		return err
@@ -601,15 +390,15 @@ func UpdateVM(v *VM) error {
 
 	query := `
 		UPDATE vms SET 
-			cluster_id = ?, name = ?, default_password = ?, url = ?, in_use = ?, is_important = ?, used_by_us = ?, ansible = ?, docker = ?,
+			cluster_id = ?, name = ?, default_password = ?, url = ?, in_use = ?, is_important = ?, used_by_us = ?, is_internal = ?, ansible = ?, docker = ?,
 			cpu = ?, ram = ?, disk = ?, extra_disk = ?, ipv4 = ?, ipv6 = ?, vpn = ?, backup = ?, monitored = ?, os_upgrade = ?, app_upgrade = ?, 
-			os = ?, os_version = ?, contact_person = ?, description = ?, updated_at = CURRENT_TIMESTAMP
+			os = ?, os_version = ?, contact_person = ?, description = ?, health_port = ?, updated_at = CURRENT_TIMESTAMP
 		WHERE id = ?
 	`
 	res, err := tx.Exec(query,
-		v.ClusterID, v.Name, v.DefaultPassword, v.URL, v.InUse, v.IsImportant, v.UsedByUs, v.Ansible, v.Docker,
+		v.ClusterID, v.Name, v.DefaultPassword, v.URL, v.InUse, v.IsImportant, v.UsedByUs, v.IsInternal, v.Ansible, v.Docker,
 		v.CPU, v.RAM, v.Disk, v.ExtraDisk, v.IPv4, v.IPv6, v.VPN, v.Backup, v.Monitored, v.OSUpgrade, v.AppUpgrade,
-		v.OS, v.OSVersion, v.ContactPerson, v.Description, v.ID,
+		v.OS, v.OSVersion, v.ContactPerson, v.Description, v.HealthPort, v.ID,
 	)
 	if err != nil {
 		return err
@@ -642,7 +431,7 @@ func DeleteVM(id int64) error {
 }
 
 // SyncVM updates OS, specs, and software versions for an existing VM matched by name or IPv4.
-func SyncVM(p VMSyncPayload) (VM, error) {
+func SyncVM(p models.VMSyncPayload) (models.VM, error) {
 	var vmID int64
 	var err error
 
@@ -653,12 +442,12 @@ func SyncVM(p VMSyncPayload) (VM, error) {
 		err = DB.QueryRow(`SELECT id FROM vms WHERE ipv4 = ? LIMIT 1`, p.IPv4).Scan(&vmID)
 	}
 	if err != nil || vmID == 0 {
-		return VM{}, ErrVMNotFound
+		return models.VM{}, ErrVMNotFound
 	}
 
 	current, err := GetVM(vmID)
 	if err != nil {
-		return VM{}, err
+		return models.VM{}, err
 	}
 
 	if p.OS != "" {
@@ -681,15 +470,15 @@ func SyncVM(p VMSyncPayload) (VM, error) {
 	}
 
 	if err := UpdateVM(&current); err != nil {
-		return VM{}, err
+		return models.VM{}, err
 	}
 	return GetVM(vmID)
 }
 
 // --- DNS Records CRUD ---
 
-func GetDNSRecords(search, recType string) ([]DNSRecord, error) {
-	query := `SELECT id, name, type, value, ttl, description, created_at, updated_at FROM dns_records WHERE 1=1`
+func GetDNSRecords(search, recType string) ([]models.DNSRecord, error) {
+	query := `SELECT id, name, type, value, ttl, description, dns_status, last_check_at, created_at, updated_at FROM dns_records WHERE 1=1`
 	var args []interface{}
 
 	if recType != "" {
@@ -709,14 +498,23 @@ func GetDNSRecords(search, recType string) ([]DNSRecord, error) {
 	}
 	defer rows.Close()
 
-	var records []DNSRecord
+	var records []models.DNSRecord
 	for rows.Next() {
-		var r DNSRecord
-		var desc sql.NullString
-		if err := rows.Scan(&r.ID, &r.Name, &r.Type, &r.Value, &r.TTL, &desc, &r.CreatedAt, &r.UpdatedAt); err != nil {
+		var r models.DNSRecord
+		var desc, dnsStatus sql.NullString
+		var lastCheck sql.NullTime
+		if err := rows.Scan(&r.ID, &r.Name, &r.Type, &r.Value, &r.TTL, &desc, &dnsStatus, &lastCheck, &r.CreatedAt, &r.UpdatedAt); err != nil {
 			return nil, err
 		}
 		r.Description = desc.String
+		r.DNSStatus = dnsStatus.String
+		if r.DNSStatus == "" {
+			r.DNSStatus = "unknown"
+		}
+		if lastCheck.Valid {
+			t := lastCheck.Time
+			r.LastCheckAt = &t
+		}
 		records = append(records, r)
 	}
 	if err := rows.Err(); err != nil {
@@ -725,19 +523,28 @@ func GetDNSRecords(search, recType string) ([]DNSRecord, error) {
 	return records, nil
 }
 
-func GetDNSRecord(id int64) (DNSRecord, error) {
-	var r DNSRecord
-	var desc sql.NullString
-	err := DB.QueryRow(`SELECT id, name, type, value, ttl, description, created_at, updated_at FROM dns_records WHERE id = ?`, id).
-		Scan(&r.ID, &r.Name, &r.Type, &r.Value, &r.TTL, &desc, &r.CreatedAt, &r.UpdatedAt)
+func GetDNSRecord(id int64) (models.DNSRecord, error) {
+	var r models.DNSRecord
+	var desc, dnsStatus sql.NullString
+	var lastCheck sql.NullTime
+	err := DB.QueryRow(`SELECT id, name, type, value, ttl, description, dns_status, last_check_at, created_at, updated_at FROM dns_records WHERE id = ?`, id).
+		Scan(&r.ID, &r.Name, &r.Type, &r.Value, &r.TTL, &desc, &dnsStatus, &lastCheck, &r.CreatedAt, &r.UpdatedAt)
 	if err != nil {
 		return r, err
 	}
 	r.Description = desc.String
+	r.DNSStatus = dnsStatus.String
+	if r.DNSStatus == "" {
+		r.DNSStatus = "unknown"
+	}
+	if lastCheck.Valid {
+		t := lastCheck.Time
+		r.LastCheckAt = &t
+	}
 	return r, nil
 }
 
-func CreateDNSRecord(r *DNSRecord) error {
+func CreateDNSRecord(r *models.DNSRecord) error {
 	res, err := DB.Exec(
 		`INSERT INTO dns_records (name, type, value, ttl, description, updated_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
 		r.Name, r.Type, r.Value, r.TTL, r.Description,
@@ -749,7 +556,7 @@ func CreateDNSRecord(r *DNSRecord) error {
 	return err
 }
 
-func UpdateDNSRecord(r *DNSRecord) error {
+func UpdateDNSRecord(r *models.DNSRecord) error {
 	res, err := DB.Exec(
 		`UPDATE dns_records SET name=?, type=?, value=?, ttl=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
 		r.Name, r.Type, r.Value, r.TTL, r.Description, r.ID,
@@ -775,8 +582,7 @@ func DeleteDNSRecord(id int64) error {
 }
 
 // BulkUpsertDNSRecords inserts or replaces records inside a transaction (used during zone file import).
-// Records with the same (name, type) are updated; new ones are inserted.
-func BulkUpsertDNSRecords(records []DNSRecord) (int, int, error) {
+func BulkUpsertDNSRecords(records []models.DNSRecord) (int, int, error) {
 	tx, err := DB.Begin()
 	if err != nil {
 		return 0, 0, err
@@ -790,13 +596,11 @@ func BulkUpsertDNSRecords(records []DNSRecord) (int, int, error) {
 		var existing int64
 		qErr := tx.QueryRow(`SELECT id FROM dns_records WHERE name = ? AND type = ?`, r.Name, r.Type).Scan(&existing)
 		if qErr == nil {
-			// exists → update value & ttl
 			if _, err := tx.Exec(`UPDATE dns_records SET value=?, ttl=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`, r.Value, r.TTL, existing); err != nil {
 				return 0, 0, err
 			}
 			updated++
 		} else {
-			// new → insert
 			if _, err := tx.Exec(`INSERT INTO dns_records (name, type, value, ttl, description, updated_at) VALUES (?, ?, ?, ?, '', CURRENT_TIMESTAMP)`, r.Name, r.Type, r.Value, r.TTL); err != nil {
 				return 0, 0, err
 			}
@@ -818,8 +622,8 @@ func HasUsers() (bool, error) {
 	return count > 0, err
 }
 
-func GetUserByUsername(username string) (User, error) {
-	var u User
+func GetUserByUsername(username string) (models.User, error) {
+	var u models.User
 	err := DB.QueryRow("SELECT id, username, password_hash, created_at FROM users WHERE username = ?", username).Scan(
 		&u.ID, &u.Username, &u.PasswordHash, &u.CreatedAt,
 	)
